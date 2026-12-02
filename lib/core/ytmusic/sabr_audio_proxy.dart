@@ -1,0 +1,354 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:http/http.dart' as http;
+import 'innertube_client.dart';
+
+class SabrStreamDescriptor {
+  const SabrStreamDescriptor({
+    required this.serverAbrStreamingUrl,
+    required this.ustreamerConfig,
+    required this.itag,
+    required this.lastModified,
+    required this.mimeType,
+    required this.profile,
+    this.xtags,
+    this.contentLength,
+  });
+
+  final String serverAbrStreamingUrl;
+  final Uint8List ustreamerConfig;
+  final int itag;
+  final int lastModified;
+  final String mimeType;
+  final InnerTubeClientProfile profile;
+  final String? xtags;
+  final int? contentLength;
+}
+
+/// Clean-room local HTTP loopback proxy that streams YouTube SABR/UMP audio
+/// segments sequentially to media_kit whenever direct googlevideo URLs are unavailable.
+class SabrAudioProxy {
+  SabrAudioProxy({http.Client? httpClient})
+    : _http = httpClient ?? http.Client();
+
+  final http.Client _http;
+  HttpServer? _server;
+  final Map<String, SabrStreamDescriptor> _descriptors = {};
+  int _counter = 0;
+
+  Future<String> registerStream(SabrStreamDescriptor descriptor) async {
+    await _ensureServer();
+    final id = 'sabr_${++_counter}_${DateTime.now().millisecondsSinceEpoch}';
+    _descriptors[id] = descriptor;
+    if (_descriptors.length > 12) {
+      _descriptors.remove(_descriptors.keys.first);
+    }
+    final ext = descriptor.mimeType.contains('webm') ? 'webm' : 'm4a';
+    return 'http://127.0.0.1:${_server!.port}/$id.$ext';
+  }
+
+  Future<void> _ensureServer() async {
+    if (_server != null) return;
+    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    _server!.listen(_handleRequest);
+  }
+
+  Future<void> _handleRequest(HttpRequest request) async {
+    final seg = request.uri.pathSegments.isNotEmpty
+        ? request.uri.pathSegments.first
+        : '';
+    final id = seg.contains('.') ? seg.substring(0, seg.lastIndexOf('.')) : seg;
+    final desc = _descriptors[id];
+    if (desc == null) {
+      request.response
+        ..statusCode = HttpStatus.notFound
+        ..write('Not found');
+      await request.response.close();
+      return;
+    }
+
+    final baseMime = desc.mimeType.split(';').first.trim();
+    request.response.statusCode = HttpStatus.ok;
+    request.response.headers.set(HttpHeaders.contentTypeHeader, baseMime);
+    if (desc.contentLength != null && desc.contentLength! > 0) {
+      request.response.headers.set(
+        HttpHeaders.contentLengthHeader,
+        desc.contentLength!.toString(),
+      );
+    }
+
+    try {
+      await _pumpSabrStream(desc, request.response);
+    } catch (_) {
+      // Client disconnected or aborted stream.
+    } finally {
+      try {
+        await request.response.close();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _pumpSabrStream(
+    SabrStreamDescriptor desc,
+    HttpResponse sink,
+  ) async {
+    var sabrUrl = desc.serverAbrStreamingUrl;
+    final fmtPb = _PbWriter()
+      ..writeIntField(1, desc.itag)
+      ..writeIntField(2, desc.lastModified);
+    if (desc.xtags != null && desc.xtags!.isNotEmpty) {
+      fmtPb.writeStringField(3, desc.xtags!);
+    }
+    final fmtBytes = fmtPb.toBytes();
+
+    final clientInfo = _PbWriter()
+      ..writeStringField(12, desc.profile.deviceMake ?? 'Apple')
+      ..writeStringField(13, desc.profile.deviceModel ?? 'RealityDevice17,1')
+      ..writeIntField(16, int.parse(desc.profile.clientId))
+      ..writeStringField(17, desc.profile.clientVersion)
+      ..writeStringField(18, desc.profile.osName ?? 'visionOS')
+      ..writeStringField(19, desc.profile.osVersion ?? '26.5.23O471');
+
+    Uint8List? cookie;
+    var haveInit = false;
+    var endSegIdx = 0;
+    var bufferedTicks = 0;
+    var timescale = 1000;
+    var bufferedDurMs = 0;
+    var totalSegments = 0;
+    var emptyTurns = 0;
+
+    for (var turn = 0; turn < 120; turn++) {
+      final abrState = _PbWriter()
+        ..writeIntField(23, 20000000)
+        ..writeIntField(28, bufferedDurMs)
+        ..writeIntField(40, 1);
+
+      final ctx = _PbWriter()..writeBytesField(1, clientInfo.toBytes());
+      if (cookie != null) ctx.writeBytesField(3, cookie);
+
+      final reqPb = _PbWriter()
+        ..writeBytesField(1, abrState.toBytes())
+        ..writeBytesField(5, desc.ustreamerConfig)
+        ..writeBytesField(16, fmtBytes)
+        ..writeBytesField(19, ctx.toBytes());
+
+      if (haveInit) reqPb.writeBytesField(2, fmtBytes);
+      if (endSegIdx > 0) {
+        final tr = _PbWriter()
+          ..writeIntField(1, 0)
+          ..writeIntField(2, bufferedTicks)
+          ..writeIntField(3, timescale);
+        final br = _PbWriter()
+          ..writeBytesField(1, fmtBytes)
+          ..writeIntField(2, 0)
+          ..writeIntField(3, bufferedDurMs)
+          ..writeIntField(4, 1)
+          ..writeIntField(5, endSegIdx)
+          ..writeBytesField(6, tr.toBytes());
+        reqPb.writeBytesField(3, br.toBytes());
+      }
+
+      final resp = await _http.post(
+        Uri.parse(sabrUrl),
+        headers: {
+          'Content-Type': 'application/x-protobuf',
+          'Accept': 'application/vnd.yt-ump',
+          'User-Agent': desc.profile.userAgent,
+        },
+        body: reqPb.toBytes(),
+      );
+      if (resp.statusCode != 200) break;
+
+      final bytes = resp.bodyBytes;
+      var pos = 0;
+      final hdrs = <int, Map<int, List<dynamic>>>{};
+      final segBufs = <int, BytesBuilder>{};
+      var turnBytes = 0;
+      var hadRedirect = false;
+
+      while (pos < bytes.length) {
+        final t = _readUmpVarint(bytes, pos);
+        if (t == null) break;
+        pos = t.$2;
+        final s = _readUmpVarint(bytes, pos);
+        if (s == null) break;
+        pos = s.$2;
+        if (pos + s.$1 > bytes.length) break;
+        final payload = bytes.sublist(pos, pos + s.$1);
+        pos += s.$1;
+
+        if (t.$1 == 42) {
+          final f = _decodePb(payload);
+          totalSegments = (f[4]?.first as int?) ?? totalSegments;
+        } else if (t.$1 == 20) {
+          final f = _decodePb(payload);
+          final hid = (f[1]?.first as int?) ?? -1;
+          hdrs[hid] = f;
+          segBufs[hid] = BytesBuilder(copy: false);
+        } else if (t.$1 == 21 && payload.isNotEmpty) {
+          final chunk = payload.sublist(1);
+          segBufs[payload[0]]?.add(chunk);
+          turnBytes += chunk.length;
+        } else if (t.$1 == 22 && payload.isNotEmpty) {
+          final h = hdrs[payload[0]];
+          final segData = segBufs.remove(payload[0])?.toBytes();
+          if (h != null && segData != null) {
+            final isInit = ((h[8]?.first as int?) ?? 0) == 1;
+            final seq = (h[9]?.first as int?) ?? 0;
+            if (isInit) {
+              if (!haveInit) {
+                haveInit = true;
+                sink.add(segData);
+                await sink.flush();
+              }
+            } else if (seq > endSegIdx) {
+              endSegIdx = seq;
+              sink.add(segData);
+              await sink.flush();
+              final trb = h[15]?.first as Uint8List?;
+              if (trb != null) {
+                final tr = _decodePb(trb);
+                timescale = (tr[3]?.first as int?) ?? 1000;
+                bufferedTicks =
+                    ((tr[1]?.first as int?) ?? 0) + ((tr[2]?.first as int?) ?? 0);
+                bufferedDurMs = (bufferedTicks * 1000) ~/ timescale;
+              }
+            }
+          }
+        } else if (t.$1 == 35) {
+          final f = _decodePb(payload);
+          cookie = (f[7]?.first as Uint8List?) ?? cookie;
+        } else if (t.$1 == 43) {
+          final f = _decodePb(payload);
+          final u = f[1]?.first as Uint8List?;
+          if (u != null) {
+            sabrUrl = utf8.decode(u);
+            hadRedirect = true;
+          }
+        }
+      }
+
+      if (totalSegments > 0 && endSegIdx >= totalSegments) break;
+      if (turnBytes == 0 && !hadRedirect) {
+        emptyTurns++;
+        if (emptyTurns >= 2) break;
+      } else {
+        emptyTurns = 0;
+      }
+    }
+  }
+
+  Future<void> dispose() async {
+    await _server?.close(force: true);
+    _server = null;
+    _http.close();
+  }
+}
+
+class _PbWriter {
+  final BytesBuilder _b = BytesBuilder();
+
+  void writeVarint(int value) {
+    var v = value;
+    while (v >= 0x80 || v < 0) {
+      _b.addByte((v & 0x7F) | 0x80);
+      v = v >>> 7;
+    }
+    _b.addByte(v & 0x7F);
+  }
+
+  void writeTag(int field, int wireType) => writeVarint((field << 3) | wireType);
+
+  void writeIntField(int field, int value) {
+    writeTag(field, 0);
+    writeVarint(value);
+  }
+
+  void writeBytesField(int field, Uint8List bytes) {
+    writeTag(field, 2);
+    writeVarint(bytes.length);
+    _b.add(bytes);
+  }
+
+  void writeStringField(int field, String value) {
+    writeBytesField(field, Uint8List.fromList(utf8.encode(value)));
+  }
+
+  Uint8List toBytes() => _b.toBytes();
+}
+
+Map<int, List<dynamic>> _decodePb(Uint8List data) {
+  final out = <int, List<dynamic>>{};
+  var pos = 0;
+
+  int readVarint() {
+    var r = 0;
+    var s = 0;
+    while (pos < data.length) {
+      final b = data[pos++];
+      r |= (b & 0x7F) << s;
+      if ((b & 0x80) == 0) break;
+      s += 7;
+    }
+    return r;
+  }
+
+  while (pos < data.length) {
+    final tag = readVarint();
+    final f = tag >> 3;
+    final w = tag & 7;
+    if (w == 0) {
+      out.putIfAbsent(f, () => []).add(readVarint());
+    } else if (w == 1) {
+      if (pos + 8 > data.length) break;
+      out.putIfAbsent(f, () => []).add(data.sublist(pos, pos + 8));
+      pos += 8;
+    } else if (w == 2) {
+      final l = readVarint();
+      if (pos + l > data.length) break;
+      out.putIfAbsent(f, () => []).add(data.sublist(pos, pos + l));
+      pos += l;
+    } else if (w == 5) {
+      if (pos + 4 > data.length) break;
+      out.putIfAbsent(f, () => []).add(data.sublist(pos, pos + 4));
+      pos += 4;
+    } else {
+      break;
+    }
+  }
+  return out;
+}
+
+(int, int)? _readUmpVarint(Uint8List d, int p) {
+  if (p >= d.length) return null;
+  final b = d[p];
+  if (b < 128) return (b, p + 1);
+  if (b < 192) {
+    return p + 2 > d.length ? null : ((b & 0x3F) | (d[p + 1] << 6), p + 2);
+  }
+  if (b < 224) {
+    return p + 3 > d.length
+        ? null
+        : ((b & 0x1F) | (d[p + 1] << 5) | (d[p + 2] << 13), p + 3);
+  }
+  if (b < 240) {
+    return p + 4 > d.length
+        ? null
+        : (
+            (b & 0x0F) |
+                (d[p + 1] << 4) |
+                (d[p + 2] << 12) |
+                (d[p + 3] << 20),
+            p + 4,
+          );
+  }
+  return p + 5 > d.length
+      ? null
+      : (
+          d[p + 1] | (d[p + 2] << 8) | (d[p + 3] << 16) | (d[p + 4] << 24),
+          p + 5,
+        );
+}

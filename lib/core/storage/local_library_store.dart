@@ -1,0 +1,179 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/music_models.dart';
+
+/// Lightweight local storage for KikiZik (favorites, recent plays, local playlists, preferences).
+class LocalLibraryStore extends ChangeNotifier {
+  static const _kLikedKey = 'kikizik_liked_tracks_v1';
+  static const _kRecentKey = 'kikizik_recent_tracks_v1';
+  static const _kPlaylistsKey = 'kikizik_playlists_v1';
+  static const _kSearchHistoryKey = 'kikizik_search_history_v1';
+  static const _kAudioQualityKey = 'kikizik_audio_quality_v1';
+  static const _kDarkModeKey = 'kikizik_dark_mode_v1';
+
+  SharedPreferences? _prefs;
+
+  List<Track> _likedTracks = <Track>[];
+  List<Track> _recentTracks = <Track>[];
+  List<LocalPlaylist> _playlists = <LocalPlaylist>[];
+  List<String> _searchHistory = <String>[];
+  AudioQualityPreference _audioQuality = AudioQualityPreference.high;
+  bool _darkMode = true;
+
+  List<Track> get likedTracks => List.unmodifiable(_likedTracks);
+  List<Track> get recentTracks => List.unmodifiable(_recentTracks);
+  List<LocalPlaylist> get playlists => List.unmodifiable(_playlists);
+  List<String> get searchHistory => List.unmodifiable(_searchHistory);
+  AudioQualityPreference get audioQuality => _audioQuality;
+  bool get darkMode => _darkMode;
+
+  Future<void> init() async {
+    _prefs = await SharedPreferences.getInstance();
+    _likedTracks = _decodeTrackList(_prefs?.getString(_kLikedKey));
+    _recentTracks = _decodeTrackList(_prefs?.getString(_kRecentKey));
+    _playlists = _decodePlaylists(_prefs?.getString(_kPlaylistsKey));
+    _searchHistory = List<String>.from(
+      _prefs?.getStringList(_kSearchHistoryKey) ?? const <String>[],
+    );
+    final qualityName = _prefs?.getString(_kAudioQualityKey);
+    _audioQuality = AudioQualityPreference.values.firstWhere(
+      (q) => q.name == qualityName,
+      orElse: () => AudioQualityPreference.high,
+    );
+    _darkMode = _prefs?.getBool(_kDarkModeKey) ?? true;
+    notifyListeners();
+  }
+
+  bool isLiked(String trackId) => _likedTracks.any((t) => t.id == trackId);
+
+  Future<void> toggleLike(Track track) async {
+    final existingIdx = _likedTracks.indexWhere((t) => t.id == track.id);
+    if (existingIdx != -1) {
+      _likedTracks.removeAt(existingIdx);
+    } else {
+      _likedTracks.insert(0, track);
+    }
+    notifyListeners();
+    await _saveTrackList(_kLikedKey, _likedTracks);
+  }
+
+  Future<void> recordPlay(Track track) async {
+    _recentTracks.removeWhere((t) => t.id == track.id);
+    _recentTracks.insert(0, track);
+    if (_recentTracks.length > 50) {
+      _recentTracks = _recentTracks.sublist(0, 50);
+    }
+    notifyListeners();
+    await _saveTrackList(_kRecentKey, _recentTracks);
+  }
+
+  Future<LocalPlaylist> createPlaylist(String name) async {
+    final trimmed = name.trim();
+    final playlist = LocalPlaylist(
+      id: 'local_${DateTime.now().microsecondsSinceEpoch}',
+      name: trimmed.isEmpty ? 'Ma playlist' : trimmed,
+      tracks: const [],
+      createdAt: DateTime.now(),
+    );
+    _playlists.insert(0, playlist);
+    notifyListeners();
+    await _savePlaylists();
+    return playlist;
+  }
+
+  Future<void> deletePlaylist(String playlistId) async {
+    _playlists.removeWhere((p) => p.id == playlistId);
+    notifyListeners();
+    await _savePlaylists();
+  }
+
+  Future<void> addTrackToPlaylist(String playlistId, Track track) async {
+    final idx = _playlists.indexWhere((p) => p.id == playlistId);
+    if (idx == -1) return;
+    final current = _playlists[idx];
+    if (current.tracks.any((t) => t.id == track.id)) return;
+    _playlists[idx] = current.copyWith(tracks: [...current.tracks, track]);
+    notifyListeners();
+    await _savePlaylists();
+  }
+
+  Future<void> removeTrackFromPlaylist(String playlistId, String trackId) async {
+    final idx = _playlists.indexWhere((p) => p.id == playlistId);
+    if (idx == -1) return;
+    final current = _playlists[idx];
+    _playlists[idx] = current.copyWith(
+      tracks: current.tracks.where((t) => t.id != trackId).toList(),
+    );
+    notifyListeners();
+    await _savePlaylists();
+  }
+
+  Future<void> recordSearch(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return;
+    _searchHistory.removeWhere((q) => q.toLowerCase() == trimmed.toLowerCase());
+    _searchHistory.insert(0, trimmed);
+    if (_searchHistory.length > 12) {
+      _searchHistory = _searchHistory.sublist(0, 12);
+    }
+    notifyListeners();
+    await _prefs?.setStringList(_kSearchHistoryKey, _searchHistory);
+  }
+
+  Future<void> removeSearch(String query) async {
+    _searchHistory.remove(query);
+    notifyListeners();
+    await _prefs?.setStringList(_kSearchHistoryKey, _searchHistory);
+  }
+
+  Future<void> setAudioQuality(AudioQualityPreference quality) async {
+    if (_audioQuality == quality) return;
+    _audioQuality = quality;
+    notifyListeners();
+    await _prefs?.setString(_kAudioQualityKey, quality.name);
+  }
+
+  Future<void> setDarkMode(bool value) async {
+    if (_darkMode == value) return;
+    _darkMode = value;
+    notifyListeners();
+    await _prefs?.setBool(_kDarkModeKey, value);
+  }
+
+  List<Track> _decodeTrackList(String? raw) {
+    if (raw == null || raw.isEmpty) return <Track>[];
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(Track.fromJson)
+          .toList();
+    } catch (_) {
+      return <Track>[];
+    }
+  }
+
+  List<LocalPlaylist> _decodePlaylists(String? raw) {
+    if (raw == null || raw.isEmpty) return <LocalPlaylist>[];
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(LocalPlaylist.fromJson)
+          .toList();
+    } catch (_) {
+      return <LocalPlaylist>[];
+    }
+  }
+
+  Future<void> _saveTrackList(String key, List<Track> tracks) async {
+    final encoded = jsonEncode(tracks.map((t) => t.toJson()).toList());
+    await _prefs?.setString(key, encoded);
+  }
+
+  Future<void> _savePlaylists() async {
+    final encoded = jsonEncode(_playlists.map((p) => p.toJson()).toList());
+    await _prefs?.setString(_kPlaylistsKey, encoded);
+  }
+}
