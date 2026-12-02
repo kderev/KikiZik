@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' hide Track;
+
 import '../models/music_models.dart';
 import '../storage/local_library_store.dart';
 import '../ytmusic/ytmusic_service.dart';
@@ -151,13 +153,7 @@ class KikiZikPlayerController extends ChangeNotifier {
   Future<void> playTrack(Track track, {bool startRadio = true}) async {
     _queue = <Track>[track];
     _currentIndex = 0;
-    notifyListeners();
-
-    await _loadAndPlayCurrent();
-
-    if (startRadio) {
-      unawaited(_appendRadioFor(track));
-    }
+    await _loadAndPlayCurrent(startRadio: startRadio);
   }
 
   Future<void> playTrackList(
@@ -207,8 +203,8 @@ class KikiZikPlayerController extends ChangeNotifier {
     if (index == _currentIndex) {
       _queue.removeAt(index);
       if (_queue.isEmpty) {
-        _currentIndex = -1;
-        unawaited(_player.stop());
+        unawaited(clearQueue());
+        return;
       } else {
         _currentIndex = index.clamp(0, _queue.length - 1);
         unawaited(_loadAndPlayCurrent());
@@ -233,13 +229,17 @@ class KikiZikPlayerController extends ChangeNotifier {
     _requestToken++;
     _queue.clear();
     _currentIndex = -1;
+    _isPlaying = false;
+    _isBuffering = false;
+    _isResolving = false;
     _currentStream = null;
     _position = Duration.zero;
     _duration = Duration.zero;
     _buffered = Duration.zero;
     _errorMessage = null;
-    await _player.stop();
+    final stopping = _player.stop();
     notifyListeners();
+    await stopping;
   }
 
   Future<void> togglePlayPause() async {
@@ -298,10 +298,10 @@ class KikiZikPlayerController extends ChangeNotifier {
     // End of queue: fetch radio continuation from current track so playback stays alive.
     final seed = currentTrack;
     if (seed != null) {
-      final beforeLen = _queue.length;
-      await _appendRadioFor(seed);
-      if (_queue.length > beforeLen) {
-        _currentIndex = beforeLen;
+      final token = _requestToken;
+      await _appendRadioFor(seed, token);
+      if (token == _requestToken && _currentIndex + 1 < _queue.length) {
+        _currentIndex++;
         notifyListeners();
         await _loadAndPlayCurrent();
       }
@@ -378,7 +378,10 @@ class KikiZikPlayerController extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadAndPlayCurrent({bool forceRefresh = false}) async {
+  Future<void> _loadAndPlayCurrent({
+    bool forceRefresh = false,
+    bool startRadio = false,
+  }) async {
     final track = currentTrack;
     if (track == null) return;
 
@@ -422,14 +425,17 @@ class KikiZikPlayerController extends ChangeNotifier {
       if (token == _requestToken) {
         _isResolving = false;
         notifyListeners();
+        if (startRadio && token == _requestToken) {
+          unawaited(_appendRadioFor(track, token));
+        }
       }
     }
   }
 
-  Future<void> _appendRadioFor(Track seed) async {
+  Future<void> _appendRadioFor(Track seed, int token) async {
     try {
       final radioTracks = await ytMusic.fetchRadio(seed.id);
-      if (radioTracks.isEmpty) return;
+      if (token != _requestToken || radioTracks.isEmpty) return;
       final existingIds = _queue.map((t) => t.id).toSet();
       final additions = radioTracks
           .where((t) => existingIds.add(t.id))
@@ -446,6 +452,7 @@ class KikiZikPlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _requestToken++;
     for (final sub in _subscriptions) {
       sub.cancel();
     }
