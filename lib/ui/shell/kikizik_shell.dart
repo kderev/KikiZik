@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -223,6 +224,10 @@ class _KikiZikShellState extends State<KikiZikShell> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
+    final searchModifier = theme.platform == TargetPlatform.macOS
+        ? '⌘'
+        : 'Ctrl';
+
     return Container(
       width: 204,
       decoration: BoxDecoration(
@@ -328,7 +333,7 @@ class _KikiZikShellState extends State<KikiZikShell> {
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
             child: Text(
-              'Cmd+K : Recherche\nEspace : Lecture / Pause',
+              '$searchModifier+K : Recherche\nEspace : Lecture / Pause',
               style: theme.textTheme.labelSmall?.copyWith(
                 color: scheme.onSurfaceVariant,
                 height: 1.45,

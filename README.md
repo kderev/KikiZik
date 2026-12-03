@@ -14,10 +14,15 @@ Lecteur de musique cross-platform (macOS, Windows, Linux, iOS, Android) construi
 
 ## Lancer l'application
 
-```bash
-flutter pub get
-flutter run -d macos
-```
+La révision du projet correspond à Flutter stable 3.50.1 (Dart 3.14). Depuis la racine du dépôt, exécuter `flutter pub get`, puis la commande correspondant au système hôte.
+
+| Système | Prérequis desktop | Démarrage |
+| --- | --- | --- |
+| Linux | Clang, CMake, Ninja, pkg-config, en-têtes GTK 3 et C++, bibliothèque système libmpv et sortie audio | `flutter run -d linux` |
+| Windows | Visual Studio avec la charge « Développement Desktop en C++ » et le SDK Windows | `flutter run -d windows` |
+| macOS | Xcode et les outils de compilation des plugins du projet | `flutter run -d macos` |
+
+Sous Linux, installer le paquet qui fournit la bibliothèque partagée libmpv (par exemple `libmpv2` sur Debian 13). Pour déplacer une compilation desktop, conserver le dossier `bundle` complet sous Linux ou le dossier de sortie complet sous Windows, y compris les bibliothèques et le dossier `data`.
 
 ## Tests & Verification
 
