@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
 import '../../core/audio/kikizik_player_controller.dart';
 import '../../core/storage/local_library_store.dart';
 import '../../core/ytmusic/ytmusic_service.dart';
@@ -43,7 +44,7 @@ class KikiZikShell extends StatefulWidget {
 }
 
 class _KikiZikShellState extends State<KikiZikShell> {
-  int _tabIndex = 0; // 0: Accueil, 1: Recherche, 2: Bibliotheque, 3: Reglages
+  int _tabIndex = 0; // 0: Accueil, 1: Recherche, 2: Bibliothèque, 3: Réglages
   final List<_DetailRoute> _detailStack = <_DetailRoute>[];
   bool _queueOpen = false;
   final FocusNode _searchFocusNode = FocusNode();
@@ -71,7 +72,9 @@ class _KikiZikShellState extends State<KikiZikShell> {
   }
 
   void _openLocalPlaylist(String localId) {
-    setState(() => _detailStack.add(_CollectionRoute(localPlaylistId: localId)));
+    setState(
+      () => _detailStack.add(_CollectionRoute(localPlaylistId: localId)),
+    );
   }
 
   void _openArtist(String browseId) {
@@ -146,10 +149,11 @@ class _KikiZikShellState extends State<KikiZikShell> {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final isCompact = width < 760;
+    final isCompact = width < 760 || MediaQuery.sizeOf(context).height < 430;
+    final inlineQueue = width >= 1120;
 
     return Focus(
-      autofocus: false,
+      autofocus: true,
       onKeyEvent: _handleGlobalKey,
       child: ListenableBuilder(
         listenable: Listenable.merge([widget.player, widget.library]),
@@ -163,7 +167,7 @@ class _KikiZikShellState extends State<KikiZikShell> {
                       children: [
                         if (!isCompact) _buildSidebar(context),
                         Expanded(child: _buildMainView()),
-                        if (!isCompact && _queueOpen)
+                        if (inlineQueue && _queueOpen)
                           QueuePanel(
                             player: widget.player,
                             onClose: () => setState(() => _queueOpen = false),
@@ -174,8 +178,8 @@ class _KikiZikShellState extends State<KikiZikShell> {
                   PlayerBar(
                     player: widget.player,
                     library: widget.library,
-                    isQueueOpen: _queueOpen,
-                    onToggleQueue: () => _toggleQueue(isCompact),
+                    isQueueOpen: inlineQueue && _queueOpen,
+                    onToggleQueue: () => _toggleQueue(!inlineQueue),
                     onOpenArtist: _openArtist,
                   ),
                 ],
@@ -204,7 +208,7 @@ class _KikiZikShellState extends State<KikiZikShell> {
                       NavigationDestination(
                         icon: Icon(Icons.settings_outlined),
                         selectedIcon: Icon(Icons.settings_rounded),
-                        label: 'Reglages',
+                        label: 'Réglages',
                       ),
                     ],
                   )
@@ -220,7 +224,7 @@ class _KikiZikShellState extends State<KikiZikShell> {
     final scheme = theme.colorScheme;
 
     return Container(
-      width: 224,
+      width: 204,
       decoration: BoxDecoration(
         color: scheme.surfaceContainer,
         border: Border(right: BorderSide(color: scheme.outline)),
@@ -273,13 +277,13 @@ class _KikiZikShellState extends State<KikiZikShell> {
             context,
             index: 2,
             icon: Icons.library_music_rounded,
-            label: 'Bibliotheque',
+            label: 'Bibliothèque',
           ),
           _navItem(
             context,
             index: 3,
             icon: Icons.tune_rounded,
-            label: 'Reglages',
+            label: 'Réglages',
           ),
           if (widget.library.playlists.isNotEmpty) ...[
             Padding(
@@ -326,7 +330,7 @@ class _KikiZikShellState extends State<KikiZikShell> {
             child: Text(
               'Cmd+K : Recherche\nEspace : Lecture / Pause',
               style: theme.textTheme.labelSmall?.copyWith(
-                color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+                color: scheme.onSurfaceVariant,
                 height: 1.45,
               ),
             ),
@@ -348,35 +352,20 @@ class _KikiZikShellState extends State<KikiZikShell> {
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-      child: InkWell(
-        onTap: () => _selectTab(index),
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: active
-                ? scheme.primary.withValues(alpha: 0.14)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                icon,
-                size: 19,
-                color: active ? scheme.primary : scheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 12),
-              Text(
-                label,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                  color: active ? scheme.primary : scheme.onSurface,
-                ),
-              ),
-            ],
+      child: ListTile(
+        selected: active,
+        selectedColor: scheme.primary,
+        selectedTileColor: scheme.surfaceContainerHigh,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        leading: Icon(icon, size: 20),
+        title: Text(
+          label,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
           ),
         ),
+        dense: true,
+        onTap: () => _selectTab(index),
       ),
     );
   }

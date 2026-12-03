@@ -1,9 +1,12 @@
 import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+
 import '../../core/audio/kikizik_player_controller.dart';
 import '../../core/models/music_models.dart';
 import '../../core/storage/local_library_store.dart';
 import '../../core/ytmusic/ytmusic_service.dart';
+import '../widgets/listening_state.dart';
 import '../widgets/media_card.dart';
 import '../widgets/track_tile.dart';
 
@@ -91,7 +94,10 @@ class _SearchScreenState extends State<SearchScreen> {
     unawaited(widget.library.recordSearch(trimmed));
 
     try {
-      final results = await widget.ytMusic.search(trimmed, filter: targetFilter);
+      final results = await widget.ytMusic.search(
+        trimmed,
+        filter: targetFilter,
+      );
       if (!mounted || _lastSubmittedQuery != trimmed) return;
       setState(() {
         _results = results;
@@ -137,6 +143,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   prefixIcon: const Icon(Icons.search_rounded, size: 20),
                   suffixIcon: _controller.text.isNotEmpty
                       ? IconButton(
+                          tooltip: 'Effacer la recherche',
                           icon: const Icon(Icons.close_rounded, size: 18),
                           onPressed: () {
                             _controller.clear();
@@ -204,24 +211,17 @@ class _SearchScreenState extends State<SearchScreen> {
     }
 
     if (_searching) {
-      return const Center(child: CircularProgressIndicator());
+      return const ListeningState(title: 'Recherche en cours');
     }
 
     if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(_error!, style: TextStyle(color: scheme.onSurfaceVariant)),
-              const SizedBox(height: 12),
-              FilledButton.tonal(
-                onPressed: () => _submitSearch(_controller.text),
-                child: const Text('Reessayer'),
-              ),
-            ],
-          ),
+      return ListeningState(
+        icon: Icons.cloud_off_rounded,
+        title: 'Recherche indisponible',
+        description: _error,
+        action: FilledButton.tonal(
+          onPressed: () => _submitSearch(_controller.text),
+          child: const Text('Réessayer'),
         ),
       );
     }
@@ -230,20 +230,18 @@ class _SearchScreenState extends State<SearchScreen> {
     if (results == null) {
       final history = widget.library.searchHistory;
       if (history.isEmpty) {
-        return Center(
-          child: Text(
-            'Tape un artiste, un titre ou un album pour commencer.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
+        return const ListeningState(
+          icon: Icons.search_rounded,
+          title: 'Que veux-tu écouter ?',
+          description:
+              'Recherche un artiste, un titre, un album ou une playlist.',
         );
       }
       return ListView(
         padding: const EdgeInsets.all(24),
         children: [
           Text(
-            'Recherches recentes',
+            'Recherches récentes',
             style: theme.textTheme.titleSmall?.copyWith(
               color: scheme.onSurfaceVariant,
             ),
@@ -265,13 +263,10 @@ class _SearchScreenState extends State<SearchScreen> {
     }
 
     if (results.isEmpty) {
-      return Center(
-        child: Text(
-          'Aucun resultat pour "$_lastSubmittedQuery".',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
+      return ListeningState(
+        icon: Icons.search_rounded,
+        title: 'Aucun résultat pour « $_lastSubmittedQuery »',
+        description: 'Essaie un autre terme ou change de filtre.',
       );
     }
 
@@ -302,7 +297,7 @@ class _SearchScreenState extends State<SearchScreen> {
         if (results.artists.isNotEmpty) ...[
           _sectionTitle(theme, 'Artistes'),
           SizedBox(
-            height: 215,
+            height: 178 + MediaQuery.textScalerOf(context).scale(44),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -325,7 +320,7 @@ class _SearchScreenState extends State<SearchScreen> {
         if (results.albums.isNotEmpty) ...[
           _sectionTitle(theme, 'Albums'),
           SizedBox(
-            height: 222,
+            height: 178 + MediaQuery.textScalerOf(context).scale(44),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -347,7 +342,7 @@ class _SearchScreenState extends State<SearchScreen> {
         if (results.playlists.isNotEmpty) ...[
           _sectionTitle(theme, 'Playlists'),
           SizedBox(
-            height: 222,
+            height: 178 + MediaQuery.textScalerOf(context).scale(44),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 18),

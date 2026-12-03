@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../core/audio/kikizik_player_controller.dart';
 import '../../core/models/music_models.dart';
 import '../../core/storage/local_library_store.dart';
 import '../../core/ytmusic/ytmusic_service.dart';
+import '../widgets/listening_state.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/media_card.dart';
 import '../widgets/track_tile.dart';
@@ -85,6 +87,7 @@ class _ArtistDetailScreenState extends State<ArtistDetailScreen> {
             children: [
               IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
+                tooltip: 'Retour',
                 onPressed: widget.onBack,
               ),
               const SizedBox(width: 4),
@@ -104,167 +107,171 @@ class _ArtistDetailScreenState extends State<ArtistDetailScreen> {
         Divider(height: 1, color: scheme.outline),
         Expanded(
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const ListeningState(title: 'Chargement de l’artiste')
               : _error != null || artist == null
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+              ? ListeningState(
+                  icon: Icons.cloud_off_rounded,
+                  title: 'Artiste indisponible',
+                  description: _error,
+                  action: FilledButton.tonal(
+                    onPressed: _load,
+                    child: const Text('Réessayer'),
+                  ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.only(bottom: 32),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Wrap(
+                        spacing: 20,
+                        runSpacing: 12,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text(
-                            _error ?? 'Artiste introuvable',
-                            style: TextStyle(color: scheme.onSurfaceVariant),
+                          ArtworkImage(
+                            url: artist.thumbnailUrl,
+                            size: 144,
+                            isCircular: true,
+                            fallbackIcon: Icons.person_rounded,
                           ),
-                          const SizedBox(height: 12),
-                          FilledButton.tonal(
-                            onPressed: _load,
-                            child: const Text('Reessayer'),
+
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 440),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  artist.name,
+                                  style: theme.textTheme.headlineSmall
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                                if (artist.subscribers != null) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    artist.subscribers!,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                                if (artist.topSongs.isNotEmpty) ...[
+                                  const SizedBox(height: 14),
+                                  FilledButton.icon(
+                                    icon: const Icon(
+                                      Icons.play_arrow_rounded,
+                                      size: 18,
+                                    ),
+                                    label: const Text(
+                                      'Lire les titres populaires',
+                                    ),
+                                    onPressed: () => widget.player
+                                        .playTrackList(artist.topSongs),
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
                         ],
                       ),
-                    )
-                  : ListView(
-                      padding: const EdgeInsets.only(bottom: 32),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Row(
-                            children: [
-                              ArtworkImage(
-                                url: artist.thumbnailUrl,
-                                size: 112,
-                                isCircular: true,
-                                fallbackIcon: Icons.person_rounded,
-                              ),
-                              const SizedBox(width: 20),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      artist.name,
-                                      style: theme.textTheme.headlineSmall?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    if (artist.subscribers != null) ...[
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        artist.subscribers!,
-                                        style: theme.textTheme.bodySmall?.copyWith(
-                                          color: scheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ],
-                                    if (artist.topSongs.isNotEmpty) ...[
-                                      const SizedBox(height: 14),
-                                      FilledButton.icon(
-                                        icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                                        label: const Text('Lire les titres populaires'),
-                                        onPressed: () => widget.player.playTrackList(
-                                          artist.topSongs,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ],
+                    ),
+                    if (artist.topSongs.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 4, 24, 10),
+                        child: Text(
+                          'Titres populaires',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        if (artist.topSongs.isNotEmpty) ...[
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(24, 4, 24, 10),
-                            child: Text(
-                              'Titres populaires',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Column(
+                          children: artist.topSongs.asMap().entries.map((e) {
+                            final track = e.value;
+                            return TrackTile(
+                              track: track,
+                              indexNumber: e.key + 1,
+                              library: widget.library,
+                              isCurrent:
+                                  widget.player.currentTrack?.id == track.id,
+                              isPlaying: widget.player.isPlaying,
+                              onTap: () => widget.player.playTrackList(
+                                artist.topSongs,
+                                startIndex: e.key,
                               ),
-                            ),
+                              onPlayNext: () => widget.player.playNext(track),
+                              onAddToQueue: () =>
+                                  widget.player.addToQueue(track),
+                              onOpenArtist: widget.onOpenArtist,
+                              onOpenAlbum: widget.onOpenCollection,
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    ],
+                    if (artist.albums.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 24, 24, 10),
+                        child: Text(
+                          'Albums',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
                           ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            child: Column(
-                              children: artist.topSongs.asMap().entries.map((e) {
-                                final track = e.value;
-                                return TrackTile(
-                                  track: track,
-                                  indexNumber: e.key + 1,
-                                  library: widget.library,
-                                  isCurrent: widget.player.currentTrack?.id == track.id,
-                                  isPlaying: widget.player.isPlaying,
-                                  onTap: () => widget.player.playTrackList(
-                                    artist.topSongs,
-                                    startIndex: e.key,
-                                  ),
-                                  onPlayNext: () => widget.player.playNext(track),
-                                  onAddToQueue: () => widget.player.addToQueue(track),
-                                  onOpenArtist: widget.onOpenArtist,
-                                  onOpenAlbum: widget.onOpenCollection,
-                                );
-                              }).toList(),
-                            ),
+                        ),
+                      ),
+                      SizedBox(
+                        height:
+                            178 + MediaQuery.textScalerOf(context).scale(44),
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                          itemCount: artist.albums.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 6),
+                          itemBuilder: (_, idx) {
+                            final album = artist.albums[idx];
+                            return MediaCard(
+                              title: album.title,
+                              subtitle: album.subtitle,
+                              thumbnailUrl: album.thumbnailUrl,
+                              onTap: () => widget.onOpenCollection(album.id),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                    if (artist.singles.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 24, 24, 10),
+                        child: Text(
+                          'Singles et EP',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
                           ),
-                        ],
-                        if (artist.albums.isNotEmpty) ...[
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(24, 24, 24, 10),
-                            child: Text(
-                              'Albums',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          SizedBox(
-                            height: 222,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              padding: const EdgeInsets.symmetric(horizontal: 18),
-                              itemCount: artist.albums.length,
-                              separatorBuilder: (_, _) => const SizedBox(width: 6),
-                              itemBuilder: (_, idx) {
-                                final album = artist.albums[idx];
-                                return MediaCard(
-                                  title: album.title,
-                                  subtitle: album.subtitle,
-                                  thumbnailUrl: album.thumbnailUrl,
-                                  onTap: () => widget.onOpenCollection(album.id),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                        if (artist.singles.isNotEmpty) ...[
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(24, 24, 24, 10),
-                            child: Text(
-                              'Singles et EP',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          SizedBox(
-                            height: 222,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              padding: const EdgeInsets.symmetric(horizontal: 18),
-                              itemCount: artist.singles.length,
-                              separatorBuilder: (_, _) => const SizedBox(width: 6),
-                              itemBuilder: (_, idx) {
-                                final single = artist.singles[idx];
-                                return MediaCard(
-                                  title: single.title,
-                                  subtitle: single.subtitle,
-                                  thumbnailUrl: single.thumbnailUrl,
-                                  onTap: () => widget.onOpenCollection(single.id),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
+                        ),
+                      ),
+                      SizedBox(
+                        height:
+                            178 + MediaQuery.textScalerOf(context).scale(44),
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                          itemCount: artist.singles.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 6),
+                          itemBuilder: (_, idx) {
+                            final single = artist.singles[idx];
+                            return MediaCard(
+                              title: single.title,
+                              subtitle: single.subtitle,
+                              thumbnailUrl: single.thumbnailUrl,
+                              onTap: () => widget.onOpenCollection(single.id),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
         ),
       ],
     );

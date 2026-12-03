@@ -38,7 +38,7 @@ class ArtworkImage extends StatelessWidget {
             width: size,
             height: size,
             fit: BoxFit.cover,
-            gaplessPlayback: true,
+            excludeFromSemantics: true,
             errorBuilder: (_, _, _) => placeholder,
             loadingBuilder: (context, child, progress) {
               if (progress == null) return child;
