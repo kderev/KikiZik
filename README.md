@@ -2,6 +2,18 @@
 
 Lecteur de musique cross-platform (macOS, Windows, Linux, iOS, Android) construit de zero en **Flutter / Dart**, propulse par un moteur **YouTube Music InnerTube** maison.
 
+## Télécharger KikiZik
+
+Les installateurs et le code source sont disponibles dans la [dernière version GitHub](https://github.com/kderev/KikiZik/releases/latest). Choisissez le fichier adapté à votre système dans **Assets**.
+
+| Système | Fichier à télécharger | Installation |
+| --- | --- | --- |
+| macOS (Apple Silicon et Intel) | `KikiZik-macOS-universal.dmg` | Ouvrez le DMG et glissez KikiZik dans Applications. |
+| Windows (x64) | `KikiZik-Windows-x64-Setup.exe` | Lancez l’installateur. |
+| Ubuntu 24.04 et Debian 13 (amd64) | `kikizik_*_amd64.deb` | Ouvrez le paquet ou utilisez `sudo apt install ./kikizik_*_amd64.deb`. |
+
+GitHub propose également **Source code (zip)** et **Source code (tar.gz)** pour chaque version. Le fichier `SHA256SUMS.txt` permet de vérifier les installateurs. Les versions actuelles sont distribuées sans notarisation Apple ni signature Authenticode.
+
 ## Architecture (100% originale)
 
 - **`lib/core/ytmusic/`** — Moteur InnerTube v1 ecrit de zero en Dart :

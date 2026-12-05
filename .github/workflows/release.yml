@@ -1,0 +1,241 @@
+name: Desktop release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - pubspec.yaml
+      - .github/workflows/release.yml
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      number: ${{ steps.version.outputs.number }}
+      tag: ${{ steps.version.outputs.tag }}
+      build: ${{ steps.version.outputs.build }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check release version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          number=$(sed -nE 's/^version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+)(\+[0-9]+)?[[:space:]]*$/\1/p' pubspec.yaml)
+          test -n "$number"
+          tag="v$number"
+          case "$GITHUB_REF" in
+            "refs/tags/$tag"|refs/heads/main) ;;
+            *) echo "Use main or the tag $tag matching pubspec.yaml." >&2; exit 1 ;;
+          esac
+
+          refs=$(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}")
+          target=$(awk 'END { print $1 }' <<< "$refs")
+          if [[ -n "$target" && "$target" != "$GITHUB_SHA" && "$GITHUB_REF" == "refs/tags/$tag" ]]; then
+            echo "$tag changed after the workflow started." >&2
+            exit 1
+          fi
+
+          build=true
+          if result=$(gh release view "$tag" --json isDraft --jq '.isDraft' 2>&1); then
+            if [[ "$result" == false ]]; then
+              build=false
+            fi
+          elif [[ "$result" != 'release not found' ]]; then
+            echo "$result" >&2
+            exit 1
+          fi
+          if [[ "$build" == true && -n "$target" && "$target" != "$GITHUB_SHA" ]]; then
+            echo "$tag already points to $target. Run the workflow from that tag." >&2
+            exit 1
+          fi
+          printf 'number=%s\ntag=%s\nbuild=%s\n' "$number" "$tag" "$build" >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: version
+    if: needs.version.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos
+            runner: macos-15
+          - platform: windows
+            runner: windows-2022
+          - platform: linux
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev libmpv2
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+      - run: flutter pub get
+      - name: Test Flutter application
+        if: matrix.platform == 'linux'
+        run: flutter test
+      - name: Package macOS disk image
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: |
+          flutter build macos --release
+          app=build/macos/Build/Products/Release/KikiZik.app
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/KikiZik"
+          while IFS= read -r -d '' binary; do
+            if [[ "$(file -b "$binary")" == Mach-O* ]]; then
+              lipo -verify_arch arm64 x86_64 "$binary"
+            fi
+          done < <(find "$app/Contents/Frameworks" -type f -print0)
+          codesign --verify --deep --strict "$app"
+          mkdir -p dist
+          staging=$(mktemp -d)
+          trap 'rm -rf "$staging"' EXIT
+          ditto "$app" "$staging/KikiZik.app"
+          ln -s /Applications "$staging/Applications"
+          hdiutil create -volname KikiZik -srcfolder "$staging" -format UDZO dist/KikiZik-macOS-universal.dmg
+          hdiutil verify dist/KikiZik-macOS-universal.dmg
+      - name: Package Windows installer
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          flutter build windows --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bundle = (Resolve-Path 'build/windows/x64/runner/Release').Path
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'Visual Studio with the C++ toolchain was not found' }
+          $redist = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory |
+            Where-Object Name -Match '^\d+\.\d+\.\d+$' |
+            Sort-Object { [version]$_.Name } -Descending |
+            Select-Object -First 1
+          if (!$redist) { throw 'Visual C++ redistributable was not found' }
+          $crt = Get-ChildItem "$($redist.FullName)\x64\Microsoft.VC*.CRT\*.dll"
+          if (!$crt) { throw 'Visual C++ runtime DLLs were not found' }
+          $crt | Copy-Item -Destination $bundle
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $dist = Join-Path $PWD 'dist'
+          & $iscc "/O$dist" "/DAppVersion=$env:VERSION" "/DBundleDir=$bundle" 'packaging/windows/KikiZik.iss'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installer = Start-Process -FilePath "$dist\KikiZik-Windows-x64-Setup.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
+          if ($installer.ExitCode -ne 0) { exit $installer.ExitCode }
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs\KikiZik'
+          foreach ($file in @('kikizik.exe', 'flutter_windows.dll', 'data\flutter_assets\AssetManifest.bin')) {
+            if (!(Test-Path (Join-Path $installed $file))) { throw "Missing installed file: $file" }
+          }
+      - name: Package Linux application
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          flutter build linux --release
+          bundle=build/linux/x64/release/bundle
+          test -x "$bundle/kikizik"
+          mkdir -p dist
+          staging=$(mktemp -d)
+          trap 'rm -rf "$staging"' EXIT
+          install -d "$staging"/{DEBIAN,opt/kikizik,usr/bin,usr/share/applications,usr/share/icons/hicolor/256x256/apps}
+          cp -a "$bundle/." "$staging/opt/kikizik/"
+          ln -s /opt/kikizik/kikizik "$staging/usr/bin/kikizik"
+          install -m 644 macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_256.png "$staging/usr/share/icons/hicolor/256x256/apps/kikizik.png"
+          cat > "$staging/usr/share/applications/kikizik.desktop" <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=KikiZik
+          Exec=/usr/bin/kikizik
+          Icon=kikizik
+          Terminal=false
+          Categories=AudioVideo;Audio;Player;
+          DESKTOP
+          cat > "$staging/DEBIAN/control" <<CONTROL
+          Package: kikizik
+          Version: $VERSION
+          Section: sound
+          Priority: optional
+          Architecture: amd64
+          Maintainer: KikiZik <kderev@users.noreply.github.com>
+          Depends: libc6 (>= 2.39), libstdc++6, libgcc-s1, libgtk-3-0t64, libmpv2
+          Description: KikiZik desktop music player
+          CONTROL
+          dpkg-deb --root-owner-group --build "$staging" "dist/kikizik_${VERSION}_amd64.deb"
+          sudo apt-get install -y "./dist/kikizik_${VERSION}_amd64.deb"
+          test -x /usr/bin/kikizik
+          ldd /opt/kikizik/kikizik | tee /tmp/kikizik-libraries
+          if grep -F 'not found' /tmp/kikizik-libraries; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: [version, package]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.version.outputs.tag }}
+      VERSION: ${{ needs.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish binaries and checksums
+        shell: bash
+        run: |
+          refs=$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}")
+          target=$(awk 'END { print $1 }' <<< "$refs")
+          if [[ -n "$target" && "$target" != "$GITHUB_SHA" ]]; then
+            echo "$TAG points to $target, expected $GITHUB_SHA." >&2
+            exit 1
+          fi
+          assets=(KikiZik-macOS-universal.dmg KikiZik-Windows-x64-Setup.exe "kikizik_${VERSION}_amd64.deb")
+          (cd dist && sha256sum "${assets[@]}" > SHA256SUMS.txt)
+          cd dist
+          if result=$(gh release view "$TAG" --json isDraft,targetCommitish 2>&1); then
+            jq -e --arg sha "$GITHUB_SHA" --arg tagged "$target" \
+              '.isDraft and (.targetCommitish == $sha or $tagged == $sha)' <<< "$result"
+          elif [[ "$result" == 'release not found' ]]; then
+            cat > "$RUNNER_TEMP/kikizik-release.md" <<'NOTES'
+          ## Téléchargements
+
+          | Système | Fichier |
+          | --- | --- |
+          | macOS (Apple Silicon et Intel) | `KikiZik-macOS-universal.dmg` |
+          | Windows (x64) | `KikiZik-Windows-x64-Setup.exe` |
+          | Ubuntu 24.04 et Debian 13 (amd64) | `kikizik_*_amd64.deb` |
+
+          Sur macOS, ouvrez le DMG et glissez KikiZik dans Applications. Le DMG est distribué sans notarisation Apple. L’installateur Windows est distribué sans signature Authenticode.
+
+          Le code source est disponible en ZIP et en TAR.GZ sous **Assets**. Les sommes de contrôle sont dans `SHA256SUMS.txt`.
+          NOTES
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "KikiZik $TAG" --notes-file "$RUNNER_TEMP/kikizik-release.md" --generate-notes
+          else
+            echo "$result" >&2
+            exit 1
+          fi
+          gh release upload "$TAG" "${assets[@]}" SHA256SUMS.txt --clobber
+          gh release edit "$TAG" --draft=false --latest
