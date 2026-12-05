@@ -57,6 +57,13 @@ class KikiZikPlayerController extends ChangeNotifier {
 
   int _requestToken = 0;
   bool _handlingCompletion = false;
+  bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    if (_disposed) return;
+    super.notifyListeners();
+  }
 
   List<Track> get queue => List.unmodifiable(_queue);
   int get currentIndex => _currentIndex;
@@ -89,7 +96,7 @@ class KikiZikPlayerController extends ChangeNotifier {
           _shuffleEnabled);
 
   void _bindStreams() {
-    _player.setVolume(_volume * 100);
+    unawaited(_player.setVolume(_volume * 100).catchError((_) {}));
 
     _subscriptions.add(
       _player.stream.playing.listen((playing) {
@@ -243,7 +250,7 @@ class KikiZikPlayerController extends ChangeNotifier {
   }
 
   Future<void> togglePlayPause() async {
-    if (currentTrack == null) return;
+    if (currentTrack == null || _isResolving) return;
     if (_errorMessage != null) {
       await _loadAndPlayCurrent(forceRefresh: true);
       return;
@@ -252,11 +259,12 @@ class KikiZikPlayerController extends ChangeNotifier {
   }
 
   Future<void> seek(Duration target) async {
+    if (currentTrack == null) return;
+    final maxMs = _duration.inMilliseconds;
     final clamped = Duration(
-      milliseconds: target.inMilliseconds.clamp(
-        0,
-        _duration.inMilliseconds > 0 ? _duration.inMilliseconds : 1 << 30,
-      ),
+      milliseconds: maxMs > 0
+          ? target.inMilliseconds.clamp(0, maxMs)
+          : target.inMilliseconds.clamp(0, 0),
     );
     _position = clamped;
     notifyListeners();
@@ -395,6 +403,7 @@ class KikiZikPlayerController extends ChangeNotifier {
         : Duration.zero;
     notifyListeners();
 
+    var playbackStarted = false;
     try {
       final stream = await ytMusic.resolveAudioStream(
         track.id,
@@ -417,6 +426,7 @@ class KikiZikPlayerController extends ChangeNotifier {
       );
       if (token != _requestToken) return;
 
+      playbackStarted = true;
       unawaited(library.recordPlay(track));
     } catch (e) {
       if (token != _requestToken) return;
@@ -425,7 +435,7 @@ class KikiZikPlayerController extends ChangeNotifier {
       if (token == _requestToken) {
         _isResolving = false;
         notifyListeners();
-        if (startRadio && token == _requestToken) {
+        if (playbackStarted && startRadio && token == _requestToken) {
           unawaited(_appendRadioFor(track, token));
         }
       }
@@ -452,11 +462,12 @@ class KikiZikPlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _requestToken++;
     for (final sub in _subscriptions) {
       sub.cancel();
     }
-    _player.dispose();
+    unawaited(_player.dispose());
     super.dispose();
   }
 }

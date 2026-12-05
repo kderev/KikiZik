@@ -160,7 +160,7 @@ class YtMusicService {
           quality: quality,
         );
         if (stream != null) {
-          _streamCache[cacheKey] = stream;
+          _cacheStream(cacheKey, stream);
           return stream;
         }
         errors.add('${profile.clientName}: aucun flux audio lisible');
@@ -353,6 +353,17 @@ class YtMusicService {
     if (lower.contains('flac')) return 'FLAC';
     if (lower.contains('webm')) return 'WEBM';
     return 'AUDIO';
+  }
+
+  static const _maxStreamCacheEntries = 100;
+
+  void _cacheStream(String key, AudioStreamInfo stream) {
+    _streamCache.removeWhere((_, value) => value.isExpired);
+    _streamCache.remove(key);
+    _streamCache[key] = stream;
+    while (_streamCache.length > _maxStreamCacheEntries) {
+      _streamCache.remove(_streamCache.keys.first);
+    }
   }
 
   void dispose() {

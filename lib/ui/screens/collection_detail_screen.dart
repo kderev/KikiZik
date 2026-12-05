@@ -40,11 +40,16 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
   CollectionDetail? _remoteDetail;
   bool _loading = true;
   String? _error;
+  int _loadToken = 0;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    if (widget.localPlaylistId != null) {
+      _loading = false;
+    } else {
+      _load(fromInit: true);
+    }
   }
 
   @override
@@ -56,32 +61,37 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     }
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool fromInit = false}) async {
+    final token = ++_loadToken;
     if (widget.localPlaylistId != null) {
-      setState(() {
-        _loading = false;
-        _error = null;
-      });
+      if (!fromInit) {
+        setState(() {
+          _loading = false;
+          _error = null;
+        });
+      }
       return;
     }
 
     final id = widget.browseId;
     if (id == null) return;
 
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    if (!fromInit) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
 
     try {
       final detail = await widget.ytMusic.fetchCollection(id);
-      if (!mounted) return;
+      if (!mounted || token != _loadToken) return;
       setState(() {
         _remoteDetail = detail;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || token != _loadToken) return;
       setState(() {
         _error = 'Impossible de charger cette collection ($e)';
         _loading = false;

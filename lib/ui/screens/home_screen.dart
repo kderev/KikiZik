@@ -37,27 +37,31 @@ class _HomeScreenState extends State<HomeScreen> {
   List<HomeShelf> _shelves = const [];
   bool _loading = true;
   String? _error;
+  int _loadToken = 0;
 
   @override
   void initState() {
     super.initState();
-    _loadHome();
+    _loadHome(fromInit: true);
   }
 
-  Future<void> _loadHome() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _loadHome({bool fromInit = false}) async {
+    final token = ++_loadToken;
+    if (!fromInit) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final shelves = await widget.ytMusic.fetchHome();
-      if (!mounted) return;
+      if (!mounted || token != _loadToken) return;
       setState(() {
         _shelves = shelves;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || token != _loadToken) return;
       setState(() {
         _error = 'Impossible de charger l\'accueil YouTube Music ($e)';
         _loading = false;

@@ -79,11 +79,40 @@ void main() {
     expect(platform.openCount, 0);
     expect(music.radioRequests, 0);
   });
+
+  test('seek is a no-op when no track is loaded', () async {
+    await controller.seek(const Duration(seconds: 15));
+
+    expect(controller.position, Duration.zero);
+    expect(platform.seekCount, 0);
+  });
+
+  test('togglePlayPause is ignored while resolving a stream', () async {
+    final pendingStream = Completer<AudioStreamInfo>();
+    music.pendingStream = pendingStream;
+    final playing = controller.playTrack(first, startRadio: false);
+
+    await controller.togglePlayPause();
+    expect(platform.playOrPauseCount, 0);
+
+    pendingStream.complete(_audioStream());
+    await playing;
+  });
+
+  test('failed stream resolution does not fetch radio', () async {
+    music.streamError = StateError('network down');
+
+    await controller.playTrack(first);
+
+    expect(controller.errorMessage, isNotNull);
+    expect(music.radioRequests, 0);
+  });
 }
 
 class _MusicService extends YtMusicService {
   final radio = Completer<List<Track>>();
   Completer<AudioStreamInfo>? pendingStream;
+  Object? streamError;
   int radioRequests = 0;
 
   @override
@@ -97,7 +126,10 @@ class _MusicService extends YtMusicService {
     String videoId, {
     AudioQualityPreference quality = AudioQualityPreference.high,
     bool forceRefresh = false,
-  }) async => pendingStream?.future ?? _audioStream();
+  }) async {
+    if (streamError != null) throw streamError!;
+    return pendingStream?.future ?? _audioStream();
+  }
 }
 
 AudioStreamInfo _audioStream() => AudioStreamInfo(
@@ -115,10 +147,22 @@ class _PlatformPlayer extends PlatformPlayer {
   _PlatformPlayer() : super(configuration: const PlayerConfiguration());
 
   int openCount = 0;
+  int seekCount = 0;
+  int playOrPauseCount = 0;
 
   @override
   Future<void> open(Playable playable, {bool play = true}) async {
     openCount++;
+  }
+
+  @override
+  Future<void> seek(Duration duration) async {
+    seekCount++;
+  }
+
+  @override
+  Future<void> playOrPause() async {
+    playOrPauseCount++;
   }
 
   @override

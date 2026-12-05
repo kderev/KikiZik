@@ -198,7 +198,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
               trackCount: playlist.tracks.length,
               coverUrl: cover,
               onTap: () => widget.onOpenLocalPlaylist(playlist.id),
-              onDelete: () => widget.library.deletePlaylist(playlist.id),
+              onDelete: () =>
+                  _confirmDeletePlaylist(context, playlist.id, playlist.name),
             );
           },
         );
@@ -273,6 +274,33 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ),
     );
     controller.dispose();
+  }
+
+  Future<void> _confirmDeletePlaylist(
+    BuildContext context,
+    String playlistId,
+    String playlistName,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('SUPPRIMER LA PLAYLIST'),
+        content: Text('Supprimer définitivement « $playlistName » ?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await widget.library.deletePlaylist(playlistId);
+    }
   }
 }
 

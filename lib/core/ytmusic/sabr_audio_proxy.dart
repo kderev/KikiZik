@@ -35,24 +35,42 @@ class SabrAudioProxy {
 
   final http.Client _http;
   HttpServer? _server;
+  Future<HttpServer>? _serverFuture;
   final Map<String, SabrStreamDescriptor> _descriptors = {};
   int _counter = 0;
 
   Future<String> registerStream(SabrStreamDescriptor descriptor) async {
-    await _ensureServer();
+    final server = await _ensureServer();
     final id = 'sabr_${++_counter}_${DateTime.now().millisecondsSinceEpoch}';
     _descriptors[id] = descriptor;
     if (_descriptors.length > 12) {
       _descriptors.remove(_descriptors.keys.first);
     }
     final ext = descriptor.mimeType.contains('webm') ? 'webm' : 'm4a';
-    return 'http://127.0.0.1:${_server!.port}/$id.$ext';
+    return 'http://127.0.0.1:${server.port}/$id.$ext';
   }
 
-  Future<void> _ensureServer() async {
-    if (_server != null) return;
-    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    _server!.listen(_handleRequest);
+  Future<HttpServer> _ensureServer() async {
+    if (_server != null) return _server!;
+    final pending = _serverFuture;
+    if (pending != null) return pending;
+
+    final future = HttpServer.bind(InternetAddress.loopbackIPv4, 0).then((
+      server,
+    ) {
+      _server = server;
+      server.listen(_handleRequest);
+      return server;
+    });
+    _serverFuture = future;
+    try {
+      return await future;
+    } catch (_) {
+      if (identical(_serverFuture, future)) {
+        _serverFuture = null;
+      }
+      rethrow;
+    }
   }
 
   Future<void> _handleRequest(HttpRequest request) async {
@@ -77,6 +95,11 @@ class SabrAudioProxy {
         HttpHeaders.contentLengthHeader,
         desc.contentLength!.toString(),
       );
+    }
+
+    if (request.method.toUpperCase() == 'HEAD') {
+      await request.response.close();
+      return;
     }
 
     try {
@@ -106,7 +129,7 @@ class SabrAudioProxy {
     final clientInfo = _PbWriter()
       ..writeStringField(12, desc.profile.deviceMake ?? 'Apple')
       ..writeStringField(13, desc.profile.deviceModel ?? 'RealityDevice17,1')
-      ..writeIntField(16, int.parse(desc.profile.clientId))
+      ..writeIntField(16, int.tryParse(desc.profile.clientId) ?? 101)
       ..writeStringField(17, desc.profile.clientVersion)
       ..writeStringField(18, desc.profile.osName ?? 'visionOS')
       ..writeStringField(19, desc.profile.osVersion ?? '26.5.23O471');
@@ -151,15 +174,17 @@ class SabrAudioProxy {
         reqPb.writeBytesField(3, br.toBytes());
       }
 
-      final resp = await _http.post(
-        Uri.parse(sabrUrl),
-        headers: {
-          'Content-Type': 'application/x-protobuf',
-          'Accept': 'application/vnd.yt-ump',
-          'User-Agent': desc.profile.userAgent,
-        },
-        body: reqPb.toBytes(),
-      );
+      final resp = await _http
+          .post(
+            Uri.parse(sabrUrl),
+            headers: {
+              'Content-Type': 'application/x-protobuf',
+              'Accept': 'application/vnd.yt-ump',
+              'User-Agent': desc.profile.userAgent,
+            },
+            body: reqPb.toBytes(),
+          )
+          .timeout(const Duration(seconds: 20));
       if (resp.statusCode != 200) break;
 
       final bytes = resp.bodyBytes;
@@ -211,7 +236,8 @@ class SabrAudioProxy {
               final trb = h[15]?.first as Uint8List?;
               if (trb != null) {
                 final tr = _decodePb(trb);
-                timescale = (tr[3]?.first as int?) ?? 1000;
+                final rawScale = (tr[3]?.first as int?) ?? 1000;
+                if (rawScale > 0) timescale = rawScale;
                 bufferedTicks =
                     ((tr[1]?.first as int?) ?? 0) + ((tr[2]?.first as int?) ?? 0);
                 bufferedDurMs = (bufferedTicks * 1000) ~/ timescale;
@@ -242,6 +268,7 @@ class SabrAudioProxy {
   }
 
   Future<void> dispose() async {
+    _serverFuture = null;
     await _server?.close(force: true);
     _server = null;
     _http.close();
@@ -287,7 +314,7 @@ Map<int, List<dynamic>> _decodePb(Uint8List data) {
   int readVarint() {
     var r = 0;
     var s = 0;
-    while (pos < data.length) {
+    while (pos < data.length && s < 64) {
       final b = data[pos++];
       r |= (b & 0x7F) << s;
       if ((b & 0x80) == 0) break;
@@ -308,7 +335,7 @@ Map<int, List<dynamic>> _decodePb(Uint8List data) {
       pos += 8;
     } else if (w == 2) {
       final l = readVarint();
-      if (pos + l > data.length) break;
+      if (l < 0 || pos + l > data.length) break;
       out.putIfAbsent(f, () => []).add(data.sublist(pos, pos + l));
       pos += l;
     } else if (w == 5) {

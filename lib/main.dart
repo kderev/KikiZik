@@ -16,12 +16,18 @@ Future<void> main() async {
   } catch (error) {
     final platform = defaultTargetPlatform;
     if (platform != TargetPlatform.linux &&
-        platform != TargetPlatform.windows) {
+        platform != TargetPlatform.windows &&
+        platform != TargetPlatform.macOS) {
       rethrow;
     }
-    final instructions = platform == TargetPlatform.linux
-        ? 'Installe la bibliothèque audio libmpv de ta distribution, puis relance KikiZik.'
-        : 'Vérifie que le dossier de KikiZik contient les bibliothèques livrées avec l’application, puis relance-la.';
+    final instructions = switch (platform) {
+      TargetPlatform.linux =>
+        'Installe la bibliothèque audio libmpv de ta distribution, puis relance KikiZik.',
+      TargetPlatform.macOS =>
+        'Vérifie que l’application KikiZik a bien été copiée dans Applications (avec ses frameworks embarqués), puis relance-la.',
+      _ =>
+        'Vérifie que le dossier de KikiZik contient les bibliothèques livrées avec l’application, puis relance-la.',
+    };
     runApp(
       MaterialApp(
         title: 'KikiZik',

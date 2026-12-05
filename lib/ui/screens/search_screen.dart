@@ -88,6 +88,7 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _showSuggestions = false;
   String? _error;
   String _lastSubmittedQuery = '';
+  int _searchToken = 0;
 
   @override
   void dispose() {
@@ -124,6 +125,7 @@ class _SearchScreenState extends State<SearchScreen> {
     if (trimmed.isEmpty) return;
 
     final targetFilter = filter ?? _filter;
+    final token = ++_searchToken;
     _suggestDebounce?.cancel();
     _controller.text = trimmed;
     _controller.selection = TextSelection.collapsed(offset: trimmed.length);
@@ -143,13 +145,13 @@ class _SearchScreenState extends State<SearchScreen> {
         trimmed,
         filter: targetFilter,
       );
-      if (!mounted || _lastSubmittedQuery != trimmed) return;
+      if (!mounted || token != _searchToken) return;
       setState(() {
         _results = results;
         _searching = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || token != _searchToken) return;
       setState(() {
         _error = 'Erreur lors de la recherche ($e)';
         _searching = false;
@@ -158,6 +160,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _clearSearch() {
+    _searchToken++;
     _suggestDebounce?.cancel();
     _controller.clear();
     setState(() {
@@ -166,6 +169,7 @@ class _SearchScreenState extends State<SearchScreen> {
       _results = null;
       _error = null;
       _lastSubmittedQuery = '';
+      _searching = false;
     });
   }
 

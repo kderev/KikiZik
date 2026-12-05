@@ -362,15 +362,20 @@ class TrackTile extends StatelessWidget {
                             '${playlist.tracks.length} titres',
                             style: KikiText.mono(color: k.textSoft, size: 11),
                           ),
-                          onTap: () {
-                            library.addTrackToPlaylist(playlist.id, track);
-                            Navigator.of(ctx).pop();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Ajouté à « ${playlist.name} »'),
-                                duration: const Duration(seconds: 2),
-                              ),
+                          onTap: () async {
+                            await library.addTrackToPlaylist(
+                              playlist.id,
+                              track,
                             );
+                            if (ctx.mounted) Navigator.of(ctx).pop();
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Ajouté à « ${playlist.name} »'),
+                                  duration: const Duration(seconds: 2),
+                                ),
+                              );
+                            }
                           },
                         );
                       },
@@ -388,6 +393,13 @@ class TrackTile extends StatelessWidget {
                           hintText: 'Nouvelle playlist…',
                           isDense: true,
                         ),
+                        onSubmitted: (val) async {
+                          final name = val.trim();
+                          if (name.isEmpty) return;
+                          final created = await library.createPlaylist(name);
+                          await library.addTrackToPlaylist(created.id, track);
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                        },
                       ),
                     ),
                     const SizedBox(width: 10),

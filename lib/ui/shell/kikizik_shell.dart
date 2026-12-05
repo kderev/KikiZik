@@ -65,7 +65,7 @@ class _KikiZikShellState extends State<KikiZikShell> {
     });
     if (index == 1) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _searchFocusNode.requestFocus();
+        if (mounted) _searchFocusNode.requestFocus();
       });
     }
   }

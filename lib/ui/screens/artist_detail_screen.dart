@@ -39,11 +39,12 @@ class _ArtistDetailScreenState extends State<ArtistDetailScreen> {
   ArtistDetail? _artist;
   bool _loading = true;
   String? _error;
+  int _loadToken = 0;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(fromInit: true);
   }
 
   @override
@@ -54,20 +55,23 @@ class _ArtistDetailScreenState extends State<ArtistDetailScreen> {
     }
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _load({bool fromInit = false}) async {
+    final token = ++_loadToken;
+    if (!fromInit) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final detail = await widget.ytMusic.fetchArtist(widget.browseId);
-      if (!mounted) return;
+      if (!mounted || token != _loadToken) return;
       setState(() {
         _artist = detail;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || token != _loadToken) return;
       setState(() {
         _error = 'Impossible de charger cet artiste ($e)';
         _loading = false;

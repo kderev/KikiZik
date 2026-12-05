@@ -112,7 +112,7 @@ class SettingsScreen extends StatelessWidget {
                                 border: Border.all(color: k.line),
                               ),
                               child: Text(
-                                'v1.0.0',
+                                'v1.0.1',
                                 style: KikiText.mono(
                                   color: k.accent,
                                   size: 11,
@@ -124,7 +124,7 @@ class SettingsScreen extends StatelessWidget {
                         const SizedBox(height: 12),
                         Text(
                           'Lecteur de musique cross-platform construit en Flutter. '
-                          'Moteur YouTube Music InnerTube maison (WEB_REMIX + ANDROID_VR / iOS / TV fallback) '
+                          'Moteur YouTube Music InnerTube maison (WEB_REMIX + VISIONOS / SABR / ANDROID_VR / iOS) '
                           'et lecture native via media_kit (libmpv).',
                           style: TextStyle(
                             color: k.textSoft,

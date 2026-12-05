@@ -29,19 +29,25 @@ class LocalLibraryStore extends ChangeNotifier {
   bool get darkMode => _darkMode;
 
   Future<void> init() async {
-    _prefs = await SharedPreferences.getInstance();
-    _likedTracks = _decodeTrackList(_prefs?.getString(_kLikedKey));
-    _recentTracks = _decodeTrackList(_prefs?.getString(_kRecentKey));
-    _playlists = _decodePlaylists(_prefs?.getString(_kPlaylistsKey));
-    _searchHistory = List<String>.from(
-      _prefs?.getStringList(_kSearchHistoryKey) ?? const <String>[],
-    );
-    final qualityName = _prefs?.getString(_kAudioQualityKey);
-    _audioQuality = AudioQualityPreference.values.firstWhere(
-      (q) => q.name == qualityName,
-      orElse: () => AudioQualityPreference.high,
-    );
-    _darkMode = _prefs?.getBool(_kDarkModeKey) ?? true;
+    try {
+      _prefs = await SharedPreferences.getInstance();
+      _likedTracks = _decodeTrackList(_prefs?.getString(_kLikedKey));
+      _recentTracks = _decodeTrackList(_prefs?.getString(_kRecentKey));
+      _playlists = _decodePlaylists(_prefs?.getString(_kPlaylistsKey));
+      _searchHistory = List<String>.from(
+        _prefs?.getStringList(_kSearchHistoryKey) ?? const <String>[],
+      );
+      final qualityName = _prefs?.getString(_kAudioQualityKey);
+      _audioQuality = AudioQualityPreference.values.firstWhere(
+        (q) => q.name == qualityName,
+        orElse: () => AudioQualityPreference.high,
+      );
+      _darkMode = _prefs?.getBool(_kDarkModeKey) ?? true;
+    } catch (error, stackTrace) {
+      debugPrint('LocalLibraryStore.init failed, using defaults: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      _prefs = null;
+    }
     notifyListeners();
   }
 

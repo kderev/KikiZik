@@ -105,7 +105,9 @@ jobs:
       - run: flutter pub get
       - name: Test Flutter application
         if: matrix.platform == 'linux'
-        run: flutter test
+        run: |
+          flutter analyze
+          flutter test
       - name: Package macOS disk image
         if: matrix.platform == 'macos'
         shell: bash
@@ -123,6 +125,10 @@ jobs:
             fi
           done < <(find "$app/Contents/Frameworks" -type f -print0)
           codesign --verify --deep --strict "$app"
+          if codesign -d --entitlements :- "$app" 2>/dev/null | grep -A1 'com.apple.security.app-sandbox' | grep -q '<true/>'; then
+            echo "App Sandbox must remain disabled for ad-hoc signed macOS DMG builds." >&2
+            exit 1
+          fi
           mkdir -p dist
           staging=$(mktemp -d)
           trap 'rm -rf "$staging"' EXIT

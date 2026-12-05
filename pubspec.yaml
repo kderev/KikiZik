@@ -1,7 +1,7 @@
 name: kikizik
 description: "KikiZik - Lecteur de musique cross-platform propulse par un moteur YouTube Music InnerTube maison."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ^3.14.0

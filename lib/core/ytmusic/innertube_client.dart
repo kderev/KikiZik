@@ -159,29 +159,45 @@ class InnerTubeClient {
   final String gl;
 
   String? _visitorData;
+  Future<String?>? _visitorDataFuture;
   String? get visitorData => _visitorData;
 
   Future<String?> ensureVisitorData() async {
     if (_visitorData != null && _visitorData!.isNotEmpty) {
       return _visitorData;
     }
-    try {
-      final response = await post(
-        'visitor_id',
-        profile: InnerTubeProfiles.webRemix,
-        body: const <String, dynamic>{},
-        attachVisitorData: false,
-      );
-      final extracted =
-          (response['responseContext'] as Map<String, dynamic>?)?['visitorData']
-              as String?;
-      if (extracted != null && extracted.isNotEmpty) {
-        _visitorData = extracted;
+    final pending = _visitorDataFuture;
+    if (pending != null) return pending;
+
+    final future = () async {
+      try {
+        final response = await post(
+          'visitor_id',
+          profile: InnerTubeProfiles.webRemix,
+          body: const <String, dynamic>{},
+          attachVisitorData: false,
+        );
+        final extracted =
+            (response['responseContext']
+                    as Map<String, dynamic>?)?['visitorData']
+                as String?;
+        if (extracted != null && extracted.isNotEmpty) {
+          _visitorData = extracted;
+        }
+      } catch (_) {
+        // Non-fatal: visitorData is also captured opportunistically from other responses.
       }
-    } catch (_) {
-      // Non-fatal: visitorData is also captured opportunistically from other responses.
+      return _visitorData;
+    }();
+
+    _visitorDataFuture = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_visitorDataFuture, future)) {
+        _visitorDataFuture = null;
+      }
     }
-    return _visitorData;
   }
 
   Future<Map<String, dynamic>> post(
