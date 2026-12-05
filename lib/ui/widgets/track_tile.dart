@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../core/models/music_models.dart';
 import '../../core/storage/local_library_store.dart';
 import 'artwork_image.dart';
@@ -88,11 +89,15 @@ class TrackTile extends StatelessWidget {
             Stack(
               alignment: Alignment.center,
               children: [
-                ArtworkImage(url: track.thumbnailUrl, size: 44, borderRadius: 6),
+                ArtworkImage(
+                  url: track.thumbnailUrl,
+                  size: 48,
+                  borderRadius: 6,
+                ),
                 if (isCurrent && indexNumber == null)
                   Container(
-                    width: 44,
-                    height: 44,
+                    width: 48,
+                    height: 48,
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.52),
                       borderRadius: BorderRadius.circular(6),
@@ -100,7 +105,7 @@ class TrackTile extends StatelessWidget {
                     child: Icon(
                       isPlaying ? Icons.equalizer_rounded : Icons.pause_rounded,
                       size: 20,
-                      color: scheme.primary,
+                      color: Colors.white,
                     ),
                   ),
               ],
@@ -119,9 +124,12 @@ class TrackTile extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight:
-                                isCurrent ? FontWeight.w600 : FontWeight.w500,
-                            color: isCurrent ? scheme.primary : scheme.onSurface,
+                            fontWeight: isCurrent
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: isCurrent
+                                ? scheme.primary
+                                : scheme.onSurface,
                           ),
                         ),
                       ),
@@ -229,7 +237,9 @@ class TrackTile extends StatelessWidget {
                     value: TrackMenuAction.openArtist,
                     child: Text('Voir l\'artiste'),
                   ),
-                if (albumId != null && albumId.isNotEmpty && onOpenAlbum != null)
+                if (albumId != null &&
+                    albumId.isNotEmpty &&
+                    onOpenAlbum != null)
                   const PopupMenuItem(
                     value: TrackMenuAction.openAlbum,
                     child: Text('Voir l\'album'),
@@ -311,7 +321,7 @@ class TrackTile extends StatelessWidget {
                       await library.addTrackToPlaylist(created.id, track);
                       if (ctx.mounted) Navigator.of(ctx).pop();
                     },
-                    child: const Text('Creer'),
+                    child: const Text('Créer'),
                   ),
                 ],
               ),

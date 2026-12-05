@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'artwork_image.dart';
 
 class MediaCard extends StatelessWidget {
@@ -32,7 +33,7 @@ class MediaCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: Padding(
-          padding: const EdgeInsets.all(6),
+          padding: const EdgeInsets.all(4),
           child: Column(
             crossAxisAlignment: isCircular
                 ? CrossAxisAlignment.center
@@ -40,8 +41,8 @@ class MediaCard extends StatelessWidget {
             children: [
               ArtworkImage(
                 url: thumbnailUrl,
-                size: width - 12,
-                borderRadius: 8,
+                size: width - 8,
+                borderRadius: 6,
                 isCircular: isCircular,
                 fallbackIcon: fallbackIcon,
               ),

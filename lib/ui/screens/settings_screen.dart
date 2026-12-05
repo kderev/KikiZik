@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../core/models/music_models.dart';
 import '../../core/storage/local_library_store.dart';
 
@@ -16,7 +17,7 @@ class SettingsScreen extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       children: [
         Text(
-          'Reglages',
+          'Réglages',
           style: theme.textTheme.headlineSmall?.copyWith(
             fontWeight: FontWeight.w700,
           ),
@@ -26,13 +27,18 @@ class SettingsScreen extends StatelessWidget {
           context,
           title: 'Lecture audio',
           children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Qualite de streaming'),
-              subtitle: const Text(
-                'Haute privilégie Opus ~160 kbps / meilleur bitrate disponible.',
+            Text('Qualité de streaming', style: theme.textTheme.bodyLarge),
+            const SizedBox(height: 4),
+            Text(
+              'La qualité haute privilégie le meilleur débit disponible.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
               ),
-              trailing: SegmentedButton<AudioQualityPreference>(
+            ),
+            const SizedBox(height: 12),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SegmentedButton<AudioQualityPreference>(
                 segments: AudioQualityPreference.values
                     .map((q) => ButtonSegment(value: q, label: Text(q.label)))
                     .toList(),
@@ -50,7 +56,6 @@ class SettingsScreen extends StatelessWidget {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Mode sombre'),
-              subtitle: const Text('Interface sobre sombre par defaut'),
               value: library.darkMode,
               onChanged: library.setDarkMode,
             ),
@@ -59,7 +64,7 @@ class SettingsScreen extends StatelessWidget {
         const SizedBox(height: 14),
         _sectionCard(
           context,
-          title: 'A propos de KikiZik',
+          title: 'À propos de KikiZik',
           children: [
             Text(
               'KikiZik v1.0.0 — Base Flutter cross-platform originale.\n'

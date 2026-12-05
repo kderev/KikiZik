@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../core/audio/kikizik_player_controller.dart';
 import '../../core/storage/local_library_store.dart';
 import 'artwork_image.dart';
+import 'listening_state.dart';
 
 class PlayerBar extends StatelessWidget {
   const PlayerBar({
@@ -60,11 +62,12 @@ class PlayerBar extends StatelessWidget {
                   ),
                   TextButton(
                     onPressed: player.togglePlayPause,
-                    child: const Text('Reessayer'),
+                    child: const Text('Réessayer'),
                   ),
                   IconButton(
                     icon: const Icon(Icons.close_rounded, size: 16),
                     visualDensity: VisualDensity.compact,
+                    tooltip: 'Masquer le message',
                     onPressed: player.dismissError,
                   ),
                 ],
@@ -101,7 +104,7 @@ class PlayerBar extends StatelessWidget {
           children: [
             // Left: Track info
             SizedBox(
-              width: 260,
+              width: MediaQuery.sizeOf(context).width < 900 ? 190 : 260,
               child: currentTrack == null
                   ? Row(
                       children: [
@@ -133,7 +136,7 @@ class PlayerBar extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(height: 2),
-                              GestureDetector(
+                              InkWell(
                                 onTap: () {
                                   final artistId = currentTrack.artists
                                       .where((a) => a.id != null)
@@ -166,6 +169,9 @@ class PlayerBar extends StatelessWidget {
                                 : scheme.onSurfaceVariant,
                           ),
                           visualDensity: VisualDensity.compact,
+                          tooltip: liked
+                              ? 'Retirer des favoris'
+                              : 'Ajouter aux favoris',
                           onPressed: () => library.toggleLike(currentTrack),
                         ),
                       ],
@@ -188,17 +194,18 @@ class PlayerBar extends StatelessWidget {
                               ? scheme.primary
                               : scheme.onSurfaceVariant,
                         ),
-                        tooltip: 'Aleatoire',
+                        tooltip: 'Aléatoire',
                         visualDensity: VisualDensity.compact,
                         onPressed: player.toggleShuffle,
                       ),
                       const SizedBox(width: 4),
                       IconButton(
                         icon: const Icon(Icons.skip_previous_rounded, size: 22),
-                        tooltip: 'Precedent',
+                        tooltip: 'Précédent',
                         visualDensity: VisualDensity.compact,
-                        onPressed:
-                            currentTrack == null ? null : player.skipPrevious,
+                        onPressed: currentTrack == null
+                            ? null
+                            : player.skipPrevious,
                       ),
                       const SizedBox(width: 6),
                       SizedBox(
@@ -225,6 +232,9 @@ class PlayerBar extends StatelessWidget {
                                   player.isPlaying
                                       ? Icons.pause_rounded
                                       : Icons.play_arrow_rounded,
+                                  semanticLabel: player.isPlaying
+                                      ? 'Pause'
+                                      : 'Lire',
                                   size: 22,
                                 ),
                         ),
@@ -234,8 +244,9 @@ class PlayerBar extends StatelessWidget {
                         icon: const Icon(Icons.skip_next_rounded, size: 22),
                         tooltip: 'Suivant',
                         visualDensity: VisualDensity.compact,
-                        onPressed:
-                            currentTrack == null ? null : player.skipNext,
+                        onPressed: currentTrack == null
+                            ? null
+                            : player.skipNext,
                       ),
                       const SizedBox(width: 4),
                       IconButton(
@@ -248,7 +259,7 @@ class PlayerBar extends StatelessWidget {
                               ? scheme.primary
                               : scheme.onSurfaceVariant,
                         ),
-                        tooltip: 'Repeter',
+                        tooltip: 'Répéter',
                         visualDensity: VisualDensity.compact,
                         onPressed: player.cycleRepeatMode,
                       ),
@@ -268,10 +279,14 @@ class PlayerBar extends StatelessWidget {
                         ),
                         Expanded(
                           child: Slider(
+                            semanticFormatterCallback: (v) =>
+                                'Position : ${_fmtDuration(Duration(milliseconds: (v * totalMs).round()))}',
                             value: totalMs > 0 ? posMs / totalMs : 0.0,
                             onChanged: totalMs > 0
                                 ? (v) => player.seek(
-                                    Duration(milliseconds: (v * totalMs).round()),
+                                    Duration(
+                                      milliseconds: (v * totalMs).round(),
+                                    ),
                                   )
                                 : null,
                           ),
@@ -322,17 +337,22 @@ class PlayerBar extends StatelessWidget {
                       player.isMuted || player.volume == 0
                           ? Icons.volume_off_rounded
                           : player.volume < 0.5
-                              ? Icons.volume_down_rounded
-                              : Icons.volume_up_rounded,
+                          ? Icons.volume_down_rounded
+                          : Icons.volume_up_rounded,
                       size: 19,
                       color: scheme.onSurfaceVariant,
                     ),
                     visualDensity: VisualDensity.compact,
+                    tooltip: player.isMuted
+                        ? 'Rétablir le son'
+                        : 'Couper le son',
                     onPressed: player.toggleMute,
                   ),
                   SizedBox(
                     width: 84,
                     child: Slider(
+                      semanticFormatterCallback: (v) =>
+                          'Volume : ${(100 * v).round()} %',
                       value: player.volume,
                       onChanged: player.setVolume,
                     ),
@@ -379,7 +399,7 @@ class PlayerBar extends StatelessWidget {
           backgroundColor: scheme.outline,
         ),
         InkWell(
-          onTap: currentTrack != null ? onToggleQueue : null,
+          onTap: onToggleQueue,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
@@ -412,6 +432,7 @@ class PlayerBar extends StatelessWidget {
                   ),
                 ),
                 IconButton(
+                  tooltip: player.isPlaying ? 'Pause' : 'Lire',
                   icon: player.isBuffering
                       ? const SizedBox(
                           width: 18,
@@ -423,12 +444,19 @@ class PlayerBar extends StatelessWidget {
                               ? Icons.pause_rounded
                               : Icons.play_arrow_rounded,
                         ),
-                  onPressed:
-                      currentTrack == null ? null : player.togglePlayPause,
+                  onPressed: currentTrack == null
+                      ? null
+                      : player.togglePlayPause,
                 ),
                 IconButton(
+                  tooltip: 'Titre suivant',
                   icon: const Icon(Icons.skip_next_rounded),
                   onPressed: currentTrack == null ? null : player.skipNext,
+                ),
+                IconButton(
+                  tooltip: 'Ouvrir la file d’attente',
+                  icon: const Icon(Icons.queue_music_rounded),
+                  onPressed: onToggleQueue,
                 ),
               ],
             ),
@@ -452,11 +480,7 @@ class PlayerBar extends StatelessWidget {
 }
 
 class QueuePanel extends StatelessWidget {
-  const QueuePanel({
-    super.key,
-    required this.player,
-    required this.onClose,
-  });
+  const QueuePanel({super.key, required this.player, required this.onClose});
 
   final KikiZikPlayerController player;
   final VoidCallback onClose;
@@ -493,6 +517,7 @@ class QueuePanel extends StatelessWidget {
                 IconButton(
                   icon: const Icon(Icons.close_rounded, size: 18),
                   visualDensity: VisualDensity.compact,
+                  tooltip: 'Fermer la file',
                   onPressed: onClose,
                 ),
               ],
@@ -501,13 +526,11 @@ class QueuePanel extends StatelessWidget {
           Divider(height: 1, color: scheme.outline),
           Expanded(
             child: player.queue.isEmpty
-                ? Center(
-                    child: Text(
-                      'La file d\'attente est vide',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
+                ? const ListeningState(
+                    icon: Icons.queue_music_rounded,
+                    title: 'La file est vide',
+                    description:
+                        'Ajoute un titre depuis son menu ou lance une lecture.',
                   )
                 : ListView.builder(
                     padding: const EdgeInsets.all(8),
@@ -516,7 +539,8 @@ class QueuePanel extends StatelessWidget {
                       final track = player.queue[index];
                       final isCurrent = index == player.currentIndex;
                       return ListTile(
-                        dense: true,
+                        selected: isCurrent,
+                        selectedTileColor: scheme.surfaceContainerHigh,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(8),
                         ),
@@ -550,6 +574,7 @@ class QueuePanel extends StatelessWidget {
                         trailing: IconButton(
                           icon: const Icon(Icons.close_rounded, size: 16),
                           visualDensity: VisualDensity.compact,
+                          tooltip: 'Retirer ${track.title} de la file',
                           onPressed: () => player.removeFromQueue(index),
                         ),
                         onTap: () => player.jumpToQueueIndex(index),

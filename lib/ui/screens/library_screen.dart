@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../core/audio/kikizik_player_controller.dart';
 import '../../core/storage/local_library_store.dart';
+import '../widgets/listening_state.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/track_tile.dart';
 
@@ -37,15 +39,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 14),
-          child: Row(
+          child: Wrap(
+            spacing: 20,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                'Bibliotheque',
+                'Bibliothèque',
                 style: theme.textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const Spacer(),
               OutlinedButton.icon(
                 icon: const Icon(Icons.add_rounded, size: 18),
                 label: const Text('Nouvelle playlist'),
@@ -56,23 +60,28 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-          child: SegmentedButton<int>(
-            segments: [
-              ButtonSegment(
-                value: 0,
-                label: Text('Favoris (${widget.library.likedTracks.length})'),
-              ),
-              ButtonSegment(
-                value: 1,
-                label: Text('Playlists (${widget.library.playlists.length})'),
-              ),
-              ButtonSegment(
-                value: 2,
-                label: Text('Historique (${widget.library.recentTracks.length})'),
-              ),
-            ],
-            selected: {_segment},
-            onSelectionChanged: (set) => setState(() => _segment = set.first),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SegmentedButton<int>(
+              segments: [
+                ButtonSegment(
+                  value: 0,
+                  label: Text('Favoris (${widget.library.likedTracks.length})'),
+                ),
+                ButtonSegment(
+                  value: 1,
+                  label: Text('Playlists (${widget.library.playlists.length})'),
+                ),
+                ButtonSegment(
+                  value: 2,
+                  label: Text(
+                    'Historique (${widget.library.recentTracks.length})',
+                  ),
+                ),
+              ],
+              selected: {_segment},
+              onSelectionChanged: (set) => setState(() => _segment = set.first),
+            ),
           ),
         ),
         Divider(height: 1, color: scheme.outline),
@@ -90,11 +99,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget _buildLiked(ThemeData theme, ColorScheme scheme) {
     final liked = widget.library.likedTracks;
     if (liked.isEmpty) {
-      return Center(
-        child: Text(
-          'Aucun titre favori. Clique sur le coeur pour enregistrer un titre.',
-          style: TextStyle(color: scheme.onSurfaceVariant),
-        ),
+      return const ListeningState(
+        icon: Icons.favorite_border_rounded,
+        title: 'Aucun favori',
+        description: 'Utilise le cœur à côté d’un titre pour le retrouver ici.',
       );
     }
 
@@ -103,18 +111,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
-          child: Row(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
               FilledButton.icon(
                 icon: const Icon(Icons.play_arrow_rounded, size: 18),
                 label: const Text('Lire les favoris'),
                 onPressed: () => widget.player.playTrackList(liked),
               ),
-              const SizedBox(width: 8),
               OutlinedButton.icon(
                 icon: const Icon(Icons.shuffle_rounded, size: 18),
-                label: const Text('Aleatoire'),
-                onPressed: () => widget.player.playTrackList(liked, shuffle: true),
+                label: const Text('Aléatoire'),
+                onPressed: () =>
+                    widget.player.playTrackList(liked, shuffle: true),
               ),
             ],
           ),
@@ -126,7 +136,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
             library: widget.library,
             isCurrent: widget.player.currentTrack?.id == track.id,
             isPlaying: widget.player.isPlaying,
-            onTap: () => widget.player.playTrackList(liked, startIndex: entry.key),
+            onTap: () =>
+                widget.player.playTrackList(liked, startIndex: entry.key),
             onPlayNext: () => widget.player.playNext(track),
             onAddToQueue: () => widget.player.addToQueue(track),
             onOpenArtist: widget.onOpenArtist,
@@ -151,7 +162,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             const SizedBox(height: 12),
             FilledButton.tonalIcon(
               icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Creer une playlist'),
+              label: const Text('Créer une playlist'),
               onPressed: () => _showCreatePlaylistDialog(context),
             ),
           ],
@@ -195,11 +206,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget _buildHistory(ThemeData theme, ColorScheme scheme) {
     final recent = widget.library.recentTracks;
     if (recent.isEmpty) {
-      return Center(
-        child: Text(
-          'Ton historique d\'ecoute apparaitra ici.',
-          style: TextStyle(color: scheme.onSurfaceVariant),
-        ),
+      return const ListeningState(
+        icon: Icons.history_rounded,
+        title: 'Aucune écoute récente',
+        description: 'Les titres écoutés apparaîtront ici.',
       );
     }
 
@@ -250,7 +260,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               await widget.library.createPlaylist(controller.text);
               if (ctx.mounted) Navigator.of(ctx).pop();
             },
-            child: const Text('Creer'),
+            child: const Text('Créer'),
           ),
         ],
       ),

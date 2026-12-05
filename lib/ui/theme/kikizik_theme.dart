@@ -2,22 +2,22 @@ import 'package:material_ui/material_ui.dart';
 
 class KikiZikColors {
   // Sober Dark Palette (inspired by KikiZik without excess decoration)
-  static const darkBg = Color(0xFF0E0E11);
-  static const darkSurface = Color(0xFF15151A);
-  static const darkSurfaceElevated = Color(0xFF1E1E25);
-  static const darkBorder = Color(0xFF282832);
-  static const darkTextPrimary = Color(0xFFF3F3F7);
-  static const darkTextSecondary = Color(0xFF9696A5);
-  static const darkAccent = Color(0xFFB49CFF);
+  static const darkBg = Color(0xFF141916);
+  static const darkSurface = Color(0xFF1C221E);
+  static const darkSurfaceElevated = Color(0xFF29312B);
+  static const darkBorder = Color(0xFF39443C);
+  static const darkTextPrimary = Color(0xFFF4F4EB);
+  static const darkTextSecondary = Color(0xFFBAC5BB);
+  static const darkAccent = Color(0xFF9AD9AA);
 
   // Sober Light Palette
-  static const lightBg = Color(0xFFF7F7FA);
+  static const lightBg = Color(0xFFF7F6EF);
   static const lightSurface = Color(0xFFFFFFFF);
-  static const lightSurfaceElevated = Color(0xFFEEEEF4);
-  static const lightBorder = Color(0xFFE0E0E8);
-  static const lightTextPrimary = Color(0xFF14141A);
-  static const lightTextSecondary = Color(0xFF5E5E6E);
-  static const lightAccent = Color(0xFF6B4EFF);
+  static const lightSurfaceElevated = Color(0xFFEAECE3);
+  static const lightBorder = Color(0xFFD0D7CC);
+  static const lightTextPrimary = Color(0xFF19251C);
+  static const lightTextSecondary = Color(0xFF505F54);
+  static const lightAccent = Color(0xFF26633D);
 }
 
 class KikiZikTheme {
@@ -27,7 +27,11 @@ class KikiZikTheme {
       surfaceContainer: KikiZikColors.darkSurface,
       surfaceContainerHigh: KikiZikColors.darkSurfaceElevated,
       primary: KikiZikColors.darkAccent,
-      onPrimary: Color(0xFF140D26),
+      primaryContainer: KikiZikColors.darkSurfaceElevated,
+      onPrimaryContainer: KikiZikColors.darkTextPrimary,
+      secondaryContainer: KikiZikColors.darkAccent,
+      onSecondaryContainer: Color(0xFF102918),
+      onPrimary: Color(0xFF102918),
       secondary: KikiZikColors.darkAccent,
       onSurface: KikiZikColors.darkTextPrimary,
       onSurfaceVariant: KikiZikColors.darkTextSecondary,
@@ -62,9 +66,15 @@ class KikiZikTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: KikiZikColors.darkAccent, width: 1.4),
+          borderSide: const BorderSide(
+            color: KikiZikColors.darkAccent,
+            width: 1.4,
+          ),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
       ),
       sliderTheme: SliderThemeData(
         trackHeight: 3,
@@ -83,6 +93,10 @@ class KikiZikTheme {
       surfaceContainer: KikiZikColors.lightSurface,
       surfaceContainerHigh: KikiZikColors.lightSurfaceElevated,
       primary: KikiZikColors.lightAccent,
+      primaryContainer: KikiZikColors.lightSurfaceElevated,
+      onPrimaryContainer: KikiZikColors.lightTextPrimary,
+      secondaryContainer: KikiZikColors.lightAccent,
+      onSecondaryContainer: Colors.white,
       onPrimary: Colors.white,
       secondary: KikiZikColors.lightAccent,
       onSurface: KikiZikColors.lightTextPrimary,
@@ -118,9 +132,15 @@ class KikiZikTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: KikiZikColors.lightAccent, width: 1.4),
+          borderSide: const BorderSide(
+            color: KikiZikColors.lightAccent,
+            width: 1.4,
+          ),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
       ),
       sliderTheme: SliderThemeData(
         trackHeight: 3,

@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../core/audio/kikizik_player_controller.dart';
 import '../../core/models/music_models.dart';
 import '../../core/storage/local_library_store.dart';
 import '../../core/ytmusic/ytmusic_service.dart';
+import '../widgets/listening_state.dart';
 import '../widgets/media_card.dart';
 import '../widgets/track_tile.dart';
 
@@ -63,7 +65,6 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final recents = widget.library.recentTracks;
 
     return RefreshIndicator(
@@ -102,7 +103,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
                 child: Text(
-                  'Ecoutes recentes',
+                  'Écoutes récentes',
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -114,7 +115,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Column(
                   children: recents.take(4).map((track) {
-                    final isCurrent = widget.player.currentTrack?.id == track.id;
+                    final isCurrent =
+                        widget.player.currentTrack?.id == track.id;
                     return TrackTile(
                       track: track,
                       library: widget.library,
@@ -136,37 +138,30 @@ class _HomeScreenState extends State<HomeScreen> {
           if (_loading)
             const SliverFillRemaining(
               hasScrollBody: false,
-              child: Center(child: CircularProgressIndicator()),
+              child: ListeningState(title: 'Chargement de la découverte'),
             )
           else if (_error != null)
             SliverFillRemaining(
               hasScrollBody: false,
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.cloud_off_rounded,
-                        size: 36,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        _error!,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      FilledButton.tonal(
-                        onPressed: _loadHome,
-                        child: const Text('Reessayer'),
-                      ),
-                    ],
-                  ),
+              child: ListeningState(
+                icon: Icons.cloud_off_rounded,
+                title: 'Découverte indisponible',
+                description: _error,
+                action: FilledButton.tonal(
+                  onPressed: _loadHome,
+                  child: const Text('Réessayer'),
+                ),
+              ),
+            )
+          else if (_shelves.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: ListeningState(
+                icon: Icons.album_rounded,
+                title: 'Aucune suggestion pour le moment',
+                action: OutlinedButton(
+                  onPressed: widget.onJumpToSearch,
+                  child: const Text('Rechercher un titre'),
                 ),
               ),
             )
@@ -224,7 +219,7 @@ class _HomeScreenState extends State<HomeScreen> {
             )
           else
             SizedBox(
-              height: 222,
+              height: 178 + MediaQuery.textScalerOf(context).scale(44),
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 18),
