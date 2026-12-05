@@ -112,10 +112,14 @@ jobs:
         run: |
           flutter build macos --release
           app=build/macos/Build/Products/Release/KikiZik.app
-          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/KikiZik"
+          verify_universal() {
+            lipo "$1" -verify_arch arm64
+            lipo "$1" -verify_arch x86_64
+          }
+          verify_universal "$app/Contents/MacOS/KikiZik"
           while IFS= read -r -d '' binary; do
             if [[ "$(file -b "$binary")" == Mach-O* ]]; then
-              lipo -verify_arch arm64 x86_64 "$binary"
+              verify_universal "$binary"
             fi
           done < <(find "$app/Contents/Frameworks" -type f -print0)
           codesign --verify --deep --strict "$app"
