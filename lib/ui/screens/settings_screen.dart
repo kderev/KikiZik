@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/music_models.dart';
 import '../../core/storage/local_library_store.dart';
+import '../theme/kikizik_theme.dart';
+import '../widgets/kiki_ui.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.library});
@@ -10,72 +12,133 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final k = context.kiki;
 
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.only(bottom: 48),
       children: [
-        Text(
-          'Réglages',
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w700,
+        const ScreenHeader(
+          eyebrow: 'Préférences / Système',
+          title: 'Réglages',
+          tagline: 'Ajuste le son et l’ambiance à ta convenance.',
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 28),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _sectionCard(
+                    context,
+                    eyebrow: '01 / Lecture audio',
+                    title: 'Qualité de streaming',
+                    subtitle:
+                        'La qualité haute privilégie le meilleur débit audio disponible (Opus / AAC).',
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: SegmentedButton<AudioQualityPreference>(
+                        segments: AudioQualityPreference.values
+                            .map(
+                              (q) =>
+                                  ButtonSegment(value: q, label: Text(q.label)),
+                            )
+                            .toList(),
+                        selected: {library.audioQuality},
+                        onSelectionChanged: (s) =>
+                            library.setAudioQuality(s.first),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  _sectionCard(
+                    context,
+                    eyebrow: '02 / Apparence',
+                    title: 'Ambiance visuelle',
+                    subtitle:
+                        'Choisis entre la salle obscure encre & or ou le papier crème lumineux.',
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _ThemeOptionCard(
+                            label: 'Salle obscure',
+                            subtitle: 'Encre & or',
+                            selected: library.darkMode,
+                            bg: KikiZikColors.ink,
+                            surface: KikiZikColors.inkSurface,
+                            accent: KikiZikColors.gold,
+                            text: KikiZikColors.cream,
+                            onTap: () => library.setDarkMode(true),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _ThemeOptionCard(
+                            label: 'Papier crème',
+                            subtitle: 'Clair & doux',
+                            selected: !library.darkMode,
+                            bg: KikiZikColors.paper,
+                            surface: KikiZikColors.paperSurface,
+                            accent: KikiZikColors.paperGold,
+                            text: KikiZikColors.paperInk,
+                            onTap: () => library.setDarkMode(false),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  _sectionCard(
+                    context,
+                    eyebrow: '03 / À propos',
+                    title: 'KikiZik',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const KikiBrand(size: 22),
+                            const SizedBox(width: 12),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: k.elevated,
+                                borderRadius: BorderRadius.circular(5),
+                                border: Border.all(color: k.line),
+                              ),
+                              child: Text(
+                                'v1.0.0',
+                                style: KikiText.mono(
+                                  color: k.accent,
+                                  size: 11,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Lecteur de musique cross-platform construit en Flutter. '
+                          'Moteur YouTube Music InnerTube maison (WEB_REMIX + ANDROID_VR / iOS / TV fallback) '
+                          'et lecture native via media_kit (libmpv).',
+                          style: TextStyle(
+                            color: k.textSoft,
+                            fontSize: 13.5,
+                            height: 1.55,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-        const SizedBox(height: 20),
-        _sectionCard(
-          context,
-          title: 'Lecture audio',
-          children: [
-            Text('Qualité de streaming', style: theme.textTheme.bodyLarge),
-            const SizedBox(height: 4),
-            Text(
-              'La qualité haute privilégie le meilleur débit disponible.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 12),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SegmentedButton<AudioQualityPreference>(
-                segments: AudioQualityPreference.values
-                    .map((q) => ButtonSegment(value: q, label: Text(q.label)))
-                    .toList(),
-                selected: {library.audioQuality},
-                onSelectionChanged: (s) => library.setAudioQuality(s.first),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        _sectionCard(
-          context,
-          title: 'Apparence',
-          children: [
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Mode sombre'),
-              value: library.darkMode,
-              onChanged: library.setDarkMode,
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        _sectionCard(
-          context,
-          title: 'À propos de KikiZik',
-          children: [
-            Text(
-              'KikiZik v1.0.0 — Base Flutter cross-platform originale.\n'
-              'Moteur YouTube Music InnerTube maison (WEB_REMIX + ANDROID_VR / iOS / TV fallback) '
-              'et lecture native via media_kit (libmpv).',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-                height: 1.5,
-              ),
-            ),
-          ],
         ),
       ],
     );
@@ -83,30 +146,171 @@ class SettingsScreen extends StatelessWidget {
 
   Widget _sectionCard(
     BuildContext context, {
+    required String eyebrow,
     required String title,
-    required List<Widget> children,
+    String? subtitle,
+    required Widget child,
   }) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final k = context.kiki;
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: scheme.outline),
+        color: k.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: k.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w600,
+          Eyebrow(eyebrow),
+          const SizedBox(height: 10),
+          Text(title.toUpperCase(), style: KikiText.display(26, color: k.text)),
+          if (subtitle != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              subtitle,
+              style: TextStyle(color: k.textSoft, fontSize: 13.5, height: 1.45),
+            ),
+          ],
+          const SizedBox(height: 16),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _ThemeOptionCard extends StatelessWidget {
+  const _ThemeOptionCard({
+    required this.label,
+    required this.subtitle,
+    required this.selected,
+    required this.bg,
+    required this.surface,
+    required this.accent,
+    required this.text,
+    required this.onTap,
+  });
+
+  final String label;
+  final String subtitle;
+  final bool selected;
+  final Color bg;
+  final Color surface;
+  final Color accent;
+  final Color text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = context.kiki;
+    return Hoverable(
+      cursor: SystemMouseCursors.click,
+      builder: (context, hovered) => Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: selected ? k.elevated : k.raised,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: selected
+                    ? k.gold
+                    : hovered
+                    ? k.lineStrong
+                    : k.line,
+                width: selected ? 1.8 : 1,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Mini aperçu de la palette
+                Container(
+                  height: 44,
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: k.line),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: accent,
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              height: 6,
+                              width: 56,
+                              decoration: BoxDecoration(
+                                color: text,
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Container(
+                              height: 5,
+                              width: 36,
+                              decoration: BoxDecoration(
+                                color: surface,
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            label,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                              color: k.text,
+                            ),
+                          ),
+                          Text(
+                            subtitle,
+                            style: KikiText.serif(15, color: k.textSoft),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (selected)
+                      Icon(
+                        Icons.check_circle_rounded,
+                        size: 20,
+                        color: k.accent,
+                      ),
+                  ],
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 10),
-          ...children,
-        ],
+        ),
       ),
     );
   }

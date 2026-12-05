@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/kikizik_theme.dart';
+import 'kiki_ui.dart';
+
 class ListeningState extends StatelessWidget {
   const ListeningState({
     super.key,
@@ -17,46 +20,52 @@ class ListeningState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final k = context.kiki;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(28),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
+          constraints: const BoxConstraints(maxWidth: 380),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon == null)
-                const SizedBox.square(
-                  dimension: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
+                EqualizerBars(playing: true, size: 34, bars: 5, color: k.gold)
               else
-                CircleAvatar(
-                  backgroundColor: scheme.surfaceContainerHigh,
-                  foregroundColor: scheme.primary,
-                  child: Icon(icon),
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        k.gold.withValues(alpha: 0.24),
+                        k.gold.withValues(alpha: 0.06),
+                      ],
+                    ),
+                  ),
+                  child: Icon(icon, size: 28, color: k.accent),
                 ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 18),
               Semantics(
                 liveRegion: true,
                 child: Text(
                   title,
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.titleMedium,
+                  style: KikiText.serif(24, color: k.text),
                 ),
               ),
               if (description != null) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
                   description!,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                    color: k.textSoft,
                   ),
                 ),
               ],
-              if (action != null) ...[const SizedBox(height: 16), action!],
+              if (action != null) ...[const SizedBox(height: 20), action!],
             ],
           ),
         ),

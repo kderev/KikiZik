@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/audio/kikizik_player_controller.dart';
 import '../../core/storage/local_library_store.dart';
-import '../widgets/listening_state.dart';
+import '../theme/kikizik_theme.dart';
 import '../widgets/artwork_image.dart';
+import '../widgets/kiki_ui.dart';
+import '../widgets/listening_state.dart';
 import '../widgets/track_tile.dart';
 
 class LibraryScreen extends StatefulWidget {
@@ -31,49 +33,43 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final k = context.kiki;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 14),
-          child: Wrap(
-            spacing: 20,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                'Bibliothèque',
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Nouvelle playlist'),
-                onPressed: () => _showCreatePlaylistDialog(context),
-              ),
-            ],
-          ),
+        ScreenHeader(
+          eyebrow: 'Collection personnelle',
+          title: 'Bibliothèque',
+          tagline: 'Tes coups de cœur, tes playlists et tes séances passées.',
+          padding: const EdgeInsets.fromLTRB(28, 28, 28, 16),
+          actions: [
+            FilledButton.icon(
+              icon: const Icon(Icons.add_rounded, size: 19),
+              label: const Text('Nouvelle playlist'),
+              onPressed: () => _showCreatePlaylistDialog(context),
+            ),
+          ],
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+          padding: const EdgeInsets.fromLTRB(28, 0, 28, 14),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: SegmentedButton<int>(
               segments: [
                 ButtonSegment(
                   value: 0,
+                  icon: const Icon(Icons.favorite_rounded, size: 16),
                   label: Text('Favoris (${widget.library.likedTracks.length})'),
                 ),
                 ButtonSegment(
                   value: 1,
+                  icon: const Icon(Icons.queue_music_rounded, size: 16),
                   label: Text('Playlists (${widget.library.playlists.length})'),
                 ),
                 ButtonSegment(
                   value: 2,
+                  icon: const Icon(Icons.history_rounded, size: 16),
                   label: Text(
                     'Historique (${widget.library.recentTracks.length})',
                   ),
@@ -84,39 +80,46 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
           ),
         ),
-        Divider(height: 1, color: scheme.outline),
+        Divider(height: 1, color: k.line),
         Expanded(
-          child: switch (_segment) {
-            0 => _buildLiked(theme, scheme),
-            1 => _buildPlaylists(theme, scheme),
-            _ => _buildHistory(theme, scheme),
-          },
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            child: KeyedSubtree(
+              key: ValueKey(_segment),
+              child: switch (_segment) {
+                0 => _buildLiked(context, k),
+                1 => _buildPlaylists(context, k),
+                _ => _buildHistory(context, k),
+              },
+            ),
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildLiked(ThemeData theme, ColorScheme scheme) {
+  Widget _buildLiked(BuildContext context, KikiPalette k) {
     final liked = widget.library.likedTracks;
     if (liked.isEmpty) {
       return const ListeningState(
         icon: Icons.favorite_border_rounded,
-        title: 'Aucun favori',
+        title: 'Aucun coup de cœur',
         description: 'Utilise le cœur à côté d’un titre pour le retrouver ici.',
       );
     }
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 32),
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 40),
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 16),
           child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               FilledButton.icon(
-                icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                icon: const Icon(Icons.play_arrow_rounded, size: 20),
                 label: const Text('Lire les favoris'),
                 onPressed: () => widget.player.playTrackList(liked),
               ),
@@ -126,6 +129,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 onPressed: () =>
                     widget.player.playTrackList(liked, shuffle: true),
               ),
+              const SizedBox(width: 4),
+              Eyebrow('${liked.length} titres sauvegardés', color: k.textSoft),
             ],
           ),
         ),
@@ -133,6 +138,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           final track = entry.value;
           return TrackTile(
             track: track,
+            indexNumber: entry.key + 1,
             library: widget.library,
             isCurrent: widget.player.currentTrack?.id == track.id,
             isPlaying: widget.player.isPlaying,
@@ -148,78 +154,76 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  Widget _buildPlaylists(ThemeData theme, ColorScheme scheme) {
+  Widget _buildPlaylists(BuildContext context, KikiPalette k) {
     final playlists = widget.library.playlists;
     if (playlists.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Aucune playlist locale pour le moment.',
-              style: TextStyle(color: scheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 12),
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Créer une playlist'),
-              onPressed: () => _showCreatePlaylistDialog(context),
-            ),
-          ],
+      return ListeningState(
+        icon: Icons.queue_music_rounded,
+        title: 'Aucune playlist locale',
+        description:
+            'Assemble tes propres sélections pour les garder sous la main.',
+        action: FilledButton.icon(
+          icon: const Icon(Icons.add_rounded, size: 19),
+          label: const Text('Créer une playlist'),
+          onPressed: () => _showCreatePlaylistDialog(context),
         ),
       );
     }
 
-    return ListView.builder(
-      padding: const EdgeInsets.all(14),
-      itemCount: playlists.length,
-      itemBuilder: (context, idx) {
-        final playlist = playlists[idx];
-        final cover = playlist.tracks.isNotEmpty
-            ? playlist.tracks.first.thumbnailUrl
-            : null;
-        return ListTile(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          leading: ArtworkImage(
-            url: cover,
-            size: 46,
-            borderRadius: 6,
-            fallbackIcon: Icons.queue_music_rounded,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cols = constraints.maxWidth >= 1080
+            ? 5
+            : constraints.maxWidth >= 820
+            ? 4
+            : constraints.maxWidth >= 560
+            ? 3
+            : 2;
+        return GridView.builder(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: cols,
+            crossAxisSpacing: 16,
+            mainAxisSpacing: 20,
+            childAspectRatio: 0.78,
           ),
-          title: Text(playlist.name),
-          subtitle: Text('${playlist.tracks.length} titres'),
-          trailing: IconButton(
-            icon: Icon(
-              Icons.delete_outline_rounded,
-              size: 19,
-              color: scheme.onSurfaceVariant,
-            ),
-            tooltip: 'Supprimer la playlist',
-            onPressed: () => widget.library.deletePlaylist(playlist.id),
-          ),
-          onTap: () => widget.onOpenLocalPlaylist(playlist.id),
+          itemCount: playlists.length,
+          itemBuilder: (context, idx) {
+            final playlist = playlists[idx];
+            final cover = playlist.tracks.isNotEmpty
+                ? playlist.tracks.first.thumbnailUrl
+                : null;
+            return _PlaylistCard(
+              name: playlist.name,
+              trackCount: playlist.tracks.length,
+              coverUrl: cover,
+              onTap: () => widget.onOpenLocalPlaylist(playlist.id),
+              onDelete: () => widget.library.deletePlaylist(playlist.id),
+            );
+          },
         );
       },
     );
   }
 
-  Widget _buildHistory(ThemeData theme, ColorScheme scheme) {
+  Widget _buildHistory(BuildContext context, KikiPalette k) {
     final recent = widget.library.recentTracks;
     if (recent.isEmpty) {
       return const ListeningState(
         icon: Icons.history_rounded,
         title: 'Aucune écoute récente',
-        description: 'Les titres écoutés apparaîtront ici.',
+        description: 'Les titres écoutés apparaîtront ici au fil des séances.',
       );
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 40),
       itemCount: recent.length,
       itemBuilder: (context, idx) {
         final track = recent[idx];
         return TrackTile(
           track: track,
+          indexNumber: idx + 1,
           library: widget.library,
           isCurrent: widget.player.currentTrack?.id == track.id,
           isPlaying: widget.player.isPlaying,
@@ -238,16 +242,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Nouvelle playlist'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: 'Nom de la playlist'),
-          onSubmitted: (val) async {
-            if (val.trim().isEmpty) return;
-            await widget.library.createPlaylist(val);
-            if (ctx.mounted) Navigator.of(ctx).pop();
-          },
+        title: const Text('NOUVELLE PLAYLIST'),
+        content: SizedBox(
+          width: 360,
+          child: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: const InputDecoration(hintText: 'Nom de la playlist…'),
+            onSubmitted: (val) async {
+              if (val.trim().isEmpty) return;
+              await widget.library.createPlaylist(val);
+              if (ctx.mounted) Navigator.of(ctx).pop();
+            },
+          ),
         ),
         actions: [
           TextButton(
@@ -266,5 +273,116 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ),
     );
     controller.dispose();
+  }
+}
+
+class _PlaylistCard extends StatelessWidget {
+  const _PlaylistCard({
+    required this.name,
+    required this.trackCount,
+    required this.coverUrl,
+    required this.onTap,
+    required this.onDelete,
+  });
+
+  final String name;
+  final int trackCount;
+  final String? coverUrl;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = context.kiki;
+    return Hoverable(
+      cursor: SystemMouseCursors.click,
+      builder: (context, hovered) => Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          hoverColor: Colors.transparent,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: hovered ? k.elevated : k.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: hovered ? k.lineStrong : k.line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, c) {
+                      final side = c.maxWidth;
+                      return Stack(
+                        children: [
+                          Positioned.fill(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: AnimatedScale(
+                                scale: hovered ? 1.03 : 1,
+                                duration: const Duration(milliseconds: 360),
+                                curve: Curves.easeOutCubic,
+                                child: ArtworkImage(
+                                  url: coverUrl,
+                                  size: side,
+                                  borderRadius: 8,
+                                  fallbackIcon: Icons.queue_music_rounded,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            top: 6,
+                            right: 6,
+                            child: AnimatedOpacity(
+                              opacity: hovered ? 1 : 0,
+                              duration: const Duration(milliseconds: 180),
+                              child: Material(
+                                color: Colors.black.withValues(alpha: 0.62),
+                                shape: const CircleBorder(),
+                                child: IconButton(
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 16,
+                                    color: KikiZikColors.cream,
+                                  ),
+                                  visualDensity: VisualDensity.compact,
+                                  tooltip: 'Supprimer la playlist',
+                                  onPressed: onDelete,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14.5,
+                    color: hovered ? k.accent : k.text,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$trackCount ${trackCount > 1 ? 'titres' : 'titre'}',
+                  style: KikiText.mono(color: k.textSoft, size: 11),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

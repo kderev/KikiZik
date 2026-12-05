@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/kikizik_theme.dart';
+
 class ArtworkImage extends StatelessWidget {
   const ArtworkImage({
     super.key,
@@ -8,6 +10,7 @@ class ArtworkImage extends StatelessWidget {
     this.borderRadius = 8,
     this.isCircular = false,
     this.fallbackIcon = Icons.music_note_rounded,
+    this.shadow = false,
   });
 
   final String? url;
@@ -16,18 +19,27 @@ class ArtworkImage extends StatelessWidget {
   final bool isCircular;
   final IconData fallbackIcon;
 
+  /// Ajoute une ombre portée douce sous la pochette.
+  final bool shadow;
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final k = context.kiki;
     final placeholder = Container(
       width: size,
       height: size,
-      color: scheme.surfaceContainerHigh,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [k.elevated, k.surface],
+        ),
+      ),
       alignment: Alignment.center,
       child: Icon(
         fallbackIcon,
-        size: (size * 0.42).clamp(16, 48),
-        color: scheme.onSurfaceVariant,
+        size: (size * 0.36).clamp(16, 56),
+        color: k.accent.withValues(alpha: 0.7),
       ),
     );
 
@@ -40,18 +52,43 @@ class ArtworkImage extends StatelessWidget {
             fit: BoxFit.cover,
             excludeFromSemantics: true,
             errorBuilder: (_, _, _) => placeholder,
-            loadingBuilder: (context, child, progress) {
-              if (progress == null) return child;
-              return placeholder;
+            frameBuilder: (context, child, frame, wasSync) {
+              if (wasSync) return child;
+              return Stack(
+                children: [
+                  placeholder,
+                  AnimatedOpacity(
+                    opacity: frame == null ? 0 : 1,
+                    duration: const Duration(milliseconds: 320),
+                    curve: Curves.easeOut,
+                    child: child,
+                  ),
+                ],
+              );
             },
           );
 
-    if (isCircular) {
-      return ClipOval(child: image);
-    }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(borderRadius),
-      child: image,
+    final clipped = isCircular
+        ? ClipOval(child: image)
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(borderRadius),
+            child: image,
+          );
+
+    if (!shadow) return clipped;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: isCircular ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: isCircular ? null : BorderRadius.circular(borderRadius),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: k.isDark ? 0.5 : 0.22),
+            blurRadius: size * 0.16,
+            offset: Offset(0, size * 0.06),
+          ),
+        ],
+      ),
+      child: clipped,
     );
   }
 }

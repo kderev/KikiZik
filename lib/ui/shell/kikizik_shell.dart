@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +10,9 @@ import '../screens/home_screen.dart';
 import '../screens/library_screen.dart';
 import '../screens/search_screen.dart';
 import '../screens/settings_screen.dart';
+import '../theme/kikizik_theme.dart';
+import '../widgets/artwork_image.dart';
+import '../widgets/kiki_ui.dart';
 import '../widgets/player_bar.dart';
 
 sealed class _DetailRoute {
@@ -93,7 +95,7 @@ class _KikiZikShellState extends State<KikiZikShell> {
         context: context,
         isScrollControlled: true,
         builder: (_) => SizedBox(
-          height: MediaQuery.sizeOf(context).height * 0.72,
+          height: MediaQuery.sizeOf(context).height * 0.78,
           child: ListenableBuilder(
             listenable: widget.player,
             builder: (context, _) => QueuePanel(
@@ -159,59 +161,92 @@ class _KikiZikShellState extends State<KikiZikShell> {
       child: ListenableBuilder(
         listenable: Listenable.merge([widget.player, widget.library]),
         builder: (context, _) {
+          final k = context.kiki;
           return Scaffold(
-            body: SafeArea(
-              child: Column(
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        if (!isCompact) _buildSidebar(context),
-                        Expanded(child: _buildMainView()),
-                        if (inlineQueue && _queueOpen)
-                          QueuePanel(
-                            player: widget.player,
-                            onClose: () => setState(() => _queueOpen = false),
+            backgroundColor: k.background,
+            body: KikiBackdrop(
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          if (!isCompact) _buildSidebar(context),
+                          Expanded(
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 280),
+                              switchInCurve: Curves.easeOutCubic,
+                              switchOutCurve: Curves.easeInCubic,
+                              transitionBuilder: (child, animation) =>
+                                  FadeTransition(
+                                    opacity: animation,
+                                    child: SlideTransition(
+                                      position: Tween<Offset>(
+                                        begin: const Offset(0, 0.015),
+                                        end: Offset.zero,
+                                      ).animate(animation),
+                                      child: child,
+                                    ),
+                                  ),
+                              child: KeyedSubtree(
+                                key: ValueKey(
+                                  _detailStack.isEmpty
+                                      ? 'tabs'
+                                      : 'detail-${_detailStack.length}-${identityHashCode(_detailStack.last)}',
+                                ),
+                                child: _buildMainView(),
+                              ),
+                            ),
                           ),
-                      ],
+                          if (inlineQueue && _queueOpen)
+                            QueuePanel(
+                              player: widget.player,
+                              onClose: () => setState(() => _queueOpen = false),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                  PlayerBar(
-                    player: widget.player,
-                    library: widget.library,
-                    isQueueOpen: inlineQueue && _queueOpen,
-                    onToggleQueue: () => _toggleQueue(!inlineQueue),
-                    onOpenArtist: _openArtist,
-                  ),
-                ],
+                    PlayerBar(
+                      player: widget.player,
+                      library: widget.library,
+                      isQueueOpen: inlineQueue && _queueOpen,
+                      onToggleQueue: () => _toggleQueue(!inlineQueue),
+                      onOpenArtist: _openArtist,
+                    ),
+                  ],
+                ),
               ),
             ),
             bottomNavigationBar: isCompact
-                ? NavigationBar(
-                    selectedIndex: _tabIndex,
-                    onDestinationSelected: _selectTab,
-                    height: 62,
-                    destinations: const [
-                      NavigationDestination(
-                        icon: Icon(Icons.home_outlined),
-                        selectedIcon: Icon(Icons.home_rounded),
-                        label: 'Accueil',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.search_rounded),
-                        label: 'Recherche',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.library_music_outlined),
-                        selectedIcon: Icon(Icons.library_music_rounded),
-                        label: 'Biblio',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.settings_outlined),
-                        selectedIcon: Icon(Icons.settings_rounded),
-                        label: 'Réglages',
-                      ),
-                    ],
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(top: BorderSide(color: k.line)),
+                    ),
+                    child: NavigationBar(
+                      selectedIndex: _tabIndex,
+                      onDestinationSelected: _selectTab,
+                      destinations: const [
+                        NavigationDestination(
+                          icon: Icon(Icons.home_outlined),
+                          selectedIcon: Icon(Icons.home_rounded),
+                          label: 'Accueil',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(Icons.search_rounded),
+                          label: 'Recherche',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(Icons.library_music_outlined),
+                          selectedIcon: Icon(Icons.library_music_rounded),
+                          label: 'Biblio',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(Icons.tune_outlined),
+                          selectedIcon: Icon(Icons.tune_rounded),
+                          label: 'Réglages',
+                        ),
+                      ],
+                    ),
                   )
                 : null,
           );
@@ -222,108 +257,107 @@ class _KikiZikShellState extends State<KikiZikShell> {
 
   Widget _buildSidebar(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final k = context.kiki;
 
     final searchModifier = theme.platform == TargetPlatform.macOS
         ? '⌘'
         : 'Ctrl';
 
     return Container(
-      width: 204,
+      width: 236,
       decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        border: Border(right: BorderSide(color: scheme.outline)),
+        color: k.raised.withValues(alpha: 0.86),
+        border: Border(right: BorderSide(color: k.line)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 20, 16, 18),
-            child: Row(
-              children: [
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: scheme.primary,
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.graphic_eq_rounded,
-                    size: 18,
-                    color: scheme.onPrimary,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  'KikiZik',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                  ),
-                ),
-              ],
+            padding: const EdgeInsets.fromLTRB(22, 26, 16, 6),
+            child: InkWell(
+              onTap: () => _selectTab(0),
+              borderRadius: BorderRadius.circular(6),
+              child: const KikiBrand(size: 26),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 0, 16, 22),
+            child: Text(
+              'la bande-son du club',
+              style: KikiText.serif(15, color: k.textSoft),
             ),
           ),
           _navItem(
             context,
             index: 0,
-            icon: Icons.home_rounded,
+            icon: Icons.home_outlined,
+            activeIcon: Icons.home_rounded,
             label: 'Accueil',
           ),
           _navItem(
             context,
             index: 1,
             icon: Icons.search_rounded,
+            activeIcon: Icons.search_rounded,
             label: 'Recherche',
           ),
           _navItem(
             context,
             index: 2,
-            icon: Icons.library_music_rounded,
+            icon: Icons.library_music_outlined,
+            activeIcon: Icons.library_music_rounded,
             label: 'Bibliothèque',
           ),
           _navItem(
             context,
             index: 3,
-            icon: Icons.tune_rounded,
+            icon: Icons.tune_outlined,
+            activeIcon: Icons.tune_rounded,
             label: 'Réglages',
           ),
           if (widget.library.playlists.isNotEmpty) ...[
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 22, 16, 8),
-              child: Text(
-                'PLAYLISTS',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  letterSpacing: 0.8,
-                ),
-              ),
+              padding: const EdgeInsets.fromLTRB(22, 28, 16, 10),
+              child: Eyebrow('Mes playlists', color: k.textSoft),
             ),
             Expanded(
               child: ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 itemCount: widget.library.playlists.length,
                 itemBuilder: (context, idx) {
                   final pl = widget.library.playlists[idx];
-                  return ListTile(
-                    dense: true,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
+                  final cover = pl.tracks.isNotEmpty
+                      ? pl.tracks.first.thumbnailUrl
+                      : null;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                      ),
+                      horizontalTitleGap: 12,
+                      leading: ArtworkImage(
+                        url: cover,
+                        size: 34,
+                        borderRadius: 5,
+                        fallbackIcon: Icons.queue_music_rounded,
+                      ),
+                      title: Text(
+                        pl.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      subtitle: Text(
+                        '${pl.tracks.length} titres',
+                        style: KikiText.mono(color: k.textFaint, size: 10.5),
+                      ),
+                      onTap: () => _openLocalPlaylist(pl.id),
                     ),
-                    leading: Icon(
-                      Icons.playlist_play_rounded,
-                      size: 18,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    title: Text(
-                      pl.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    onTap: () => _openLocalPlaylist(pl.id),
                   );
                 },
               ),
@@ -331,13 +365,16 @@ class _KikiZikShellState extends State<KikiZikShell> {
           ] else
             const Spacer(),
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
-            child: Text(
-              '$searchModifier+K : Recherche\nEspace : Lecture / Pause',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-                height: 1.45,
-              ),
+            padding: const EdgeInsets.fromLTRB(22, 10, 18, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _shortcut(context, [searchModifier, 'K'], 'Rechercher'),
+                const SizedBox(height: 8),
+                _shortcut(context, ['Espace'], 'Lecture / Pause'),
+                const SizedBox(height: 8),
+                _shortcut(context, ['←', '→'], '± 5 secondes'),
+              ],
             ),
           ),
         ],
@@ -345,32 +382,92 @@ class _KikiZikShellState extends State<KikiZikShell> {
     );
   }
 
+  Widget _shortcut(BuildContext context, List<String> keys, String label) {
+    final k = context.kiki;
+    return Row(
+      children: [
+        for (final key in keys) ...[KeyCap(key), const SizedBox(width: 4)],
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11.5, color: k.textFaint),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _navItem(
     BuildContext context, {
     required int index,
     required IconData icon,
+    required IconData activeIcon,
     required String label,
   }) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final k = context.kiki;
     final active = _tabIndex == index && _detailStack.isEmpty;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-      child: ListTile(
-        selected: active,
-        selectedColor: scheme.primary,
-        selectedTileColor: scheme.surfaceContainerHigh,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        leading: Icon(icon, size: 20),
-        title: Text(
-          label,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      child: Hoverable(
+        cursor: SystemMouseCursors.click,
+        builder: (context, hovered) => Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () => _selectTab(index),
+            borderRadius: BorderRadius.circular(10),
+            hoverColor: Colors.transparent,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              decoration: BoxDecoration(
+                color: active
+                    ? k.elevated
+                    : hovered
+                    ? k.text.withValues(alpha: 0.04)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: active ? k.gold : Colors.transparent,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(
+                      active ? activeIcon : icon,
+                      size: 18,
+                      color: active
+                          ? KikiZikColors.onGold
+                          : hovered
+                          ? k.text
+                          : k.textSoft,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                        color: active || hovered ? k.text : k.textSoft,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
-        dense: true,
-        onTap: () => _selectTab(index),
       ),
     );
   }

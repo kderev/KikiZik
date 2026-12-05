@@ -4,8 +4,10 @@ import '../../core/audio/kikizik_player_controller.dart';
 import '../../core/models/music_models.dart';
 import '../../core/storage/local_library_store.dart';
 import '../../core/ytmusic/ytmusic_service.dart';
-import '../widgets/listening_state.dart';
+import '../theme/kikizik_theme.dart';
 import '../widgets/artwork_image.dart';
+import '../widgets/kiki_ui.dart';
+import '../widgets/listening_state.dart';
 import '../widgets/track_tile.dart';
 
 class CollectionDetailScreen extends StatefulWidget {
@@ -87,10 +89,21 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     }
   }
 
+  String _formatTotalDuration(List<Track> tracks) {
+    final total = tracks.fold<int>(
+      0,
+      (sum, t) => sum + (t.durationSeconds ?? 0),
+    );
+    if (total <= 0) return '';
+    final hours = total ~/ 3600;
+    final mins = (total % 3600) ~/ 60;
+    if (hours > 0) return '${hours}h ${mins.toString().padLeft(2, '0')} min';
+    return '$mins min';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final k = context.kiki;
 
     final localPlaylist = widget.localPlaylistId == null
         ? null
@@ -99,9 +112,15 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
               .firstOrNull;
 
     final title = localPlaylist?.name ?? _remoteDetail?.title ?? 'Collection';
+    final kindLabel = localPlaylist != null
+        ? 'Playlist locale'
+        : (_remoteDetail?.isAlbum ?? false)
+        ? 'Album'
+        : 'Playlist';
     final subtitle = localPlaylist != null
-        ? 'Playlist locale • ${localPlaylist.tracks.length} titres'
+        ? '${localPlaylist.tracks.length} ${localPlaylist.tracks.length > 1 ? 'titres' : 'titre'}'
         : _remoteDetail?.subtitle;
+    final description = _remoteDetail?.description;
     final thumbnail = localPlaylist != null
         ? (localPlaylist.tracks.isNotEmpty
               ? localPlaylist.tracks.first.thumbnailUrl
@@ -109,157 +128,293 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
         : _remoteDetail?.thumbnailUrl;
     final tracks =
         localPlaylist?.tracks ?? _remoteDetail?.tracks ?? const <Track>[];
+    final totalDur = _formatTotalDuration(tracks);
 
-    return Column(
+    if (_loading) {
+      return Column(
+        children: [
+          _topBar(title),
+          const Expanded(
+            child: ListeningState(title: 'Chargement de la sélection…'),
+          ),
+        ],
+      );
+    }
+
+    if (_error != null) {
+      return Column(
+        children: [
+          _topBar(title),
+          Expanded(
+            child: ListeningState(
+              icon: Icons.cloud_off_rounded,
+              title: 'Collection indisponible',
+              description: _error,
+              action: FilledButton.icon(
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                onPressed: _load,
+                label: const Text('Réessayer'),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final width = MediaQuery.sizeOf(context).width;
+    final narrow = width < 680;
+    const heroText = KikiZikColors.cream;
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 44),
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 24, 8),
-          child: Row(
-            children: [
-              IconButton(
-                icon: const Icon(Icons.arrow_back_rounded),
-                tooltip: 'Retour',
-                onPressed: widget.onBack,
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
+          padding: EdgeInsets.fromLTRB(
+            narrow ? 12 : 24,
+            narrow ? 12 : 20,
+            narrow ? 12 : 24,
+            8,
           ),
-        ),
-        Divider(height: 1, color: scheme.outline),
-        Expanded(
-          child: _loading
-              ? const ListeningState(title: 'Chargement de la collection')
-              : _error != null
-              ? ListeningState(
-                  icon: Icons.cloud_off_rounded,
-                  title: 'Collection indisponible',
-                  description: _error,
-                  action: FilledButton.tonal(
-                    onPressed: _load,
-                    child: const Text('Réessayer'),
-                  ),
-                )
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
-                  children: [
-                    Wrap(
-                      spacing: 20,
-                      runSpacing: 16,
-                      crossAxisAlignment: WrapCrossAlignment.end,
-                      children: [
-                        ArtworkImage(
-                          url: thumbnail,
-                          size: 184,
-                          borderRadius: 10,
-                          fallbackIcon: Icons.album_rounded,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: Container(
+              color: const Color(0xFF151812),
+              child: Stack(
+                children: [
+                  if (thumbnail != null && thumbnail.isNotEmpty)
+                    Positioned.fill(
+                      child: ColorFiltered(
+                        colorFilter: kSepiaPrint,
+                        child: Image.network(
+                          thumbnail,
+                          fit: BoxFit.cover,
+                          excludeFromSemantics: true,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
                         ),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 520),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                title,
-                                style: theme.textTheme.headlineSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
+                      ),
+                    ),
+                  const Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Color(0xEE10130F),
+                            Color(0xDF141712),
+                            Color(0xF5101211),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Positioned.fill(child: FilmGrain(opacity: 0.06)),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      narrow ? 18 : 34,
+                      narrow ? 18 : 26,
+                      narrow ? 18 : 34,
+                      narrow ? 24 : 32,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            GlassIconButton(
+                              icon: Icons.arrow_back_rounded,
+                              tooltip: 'Retour',
+                              onPressed: widget.onBack,
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Eyebrow(
+                                kindLabel,
+                                color: KikiZikColors.gold,
                               ),
-                              if (subtitle != null && subtitle.isNotEmpty) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  subtitle,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 16),
-                              Wrap(
-                                spacing: 10,
-                                runSpacing: 8,
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: narrow ? 20 : 28),
+                        Wrap(
+                          spacing: 26,
+                          runSpacing: 20,
+                          crossAxisAlignment: WrapCrossAlignment.end,
+                          children: [
+                            ArtworkImage(
+                              url: thumbnail,
+                              size: narrow ? 156 : 196,
+                              borderRadius: 8,
+                              fallbackIcon: Icons.album_rounded,
+                              shadow: true,
+                            ),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 560),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  FilledButton.icon(
-                                    icon: const Icon(
-                                      Icons.play_arrow_rounded,
-                                      size: 18,
+                                  Text(
+                                    title.toUpperCase(),
+                                    style: KikiText.display(
+                                      narrow ? 42 : 62,
+                                      color: heroText,
                                     ),
-                                    label: const Text('Tout lire'),
-                                    onPressed: tracks.isEmpty
-                                        ? null
-                                        : () => widget.player.playTrackList(
-                                            tracks,
-                                          ),
                                   ),
-                                  OutlinedButton.icon(
-                                    icon: const Icon(
-                                      Icons.shuffle_rounded,
-                                      size: 18,
+                                  if (subtitle != null &&
+                                      subtitle.isNotEmpty) ...[
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      totalDur.isNotEmpty &&
+                                              !subtitle.contains('min')
+                                          ? '$subtitle  ·  $totalDur'
+                                          : subtitle,
+                                      style: KikiText.serif(
+                                        narrow ? 19 : 23,
+                                        color: KikiZikColors.goldPale,
+                                      ),
                                     ),
-                                    label: const Text('Aléatoire'),
-                                    onPressed: tracks.isEmpty
-                                        ? null
-                                        : () => widget.player.playTrackList(
-                                            tracks,
-                                            shuffle: true,
+                                  ],
+                                  if (description != null &&
+                                      description.isNotEmpty) ...[
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      description,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: KikiZikColors.faint,
+                                        fontSize: 13.5,
+                                        height: 1.5,
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 22),
+                                  Wrap(
+                                    spacing: 10,
+                                    runSpacing: 10,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      FilledButton.icon(
+                                        icon: const Icon(
+                                          Icons.play_arrow_rounded,
+                                          size: 20,
+                                        ),
+                                        label: const Text('Tout lire'),
+                                        onPressed: tracks.isEmpty
+                                            ? null
+                                            : () => widget.player.playTrackList(
+                                                tracks,
+                                              ),
+                                      ),
+                                      OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: heroText,
+                                          side: const BorderSide(
+                                            color: Color(0x66F4F0E6),
                                           ),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.shuffle_rounded,
+                                          size: 18,
+                                        ),
+                                        label: const Text('Aléatoire'),
+                                        onPressed: tracks.isEmpty
+                                            ? null
+                                            : () => widget.player.playTrackList(
+                                                tracks,
+                                                shuffle: true,
+                                              ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                    const SizedBox(height: 24),
-                    if (tracks.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 32),
-                        child: Text(
-                          'Aucun titre dans cette liste.',
-                          style: TextStyle(color: scheme.onSurfaceVariant),
-                        ),
-                      )
-                    else
-                      ...tracks.asMap().entries.map((entry) {
-                        final idx = entry.key;
-                        final track = entry.value;
-                        return TrackTile(
-                          track: track,
-                          indexNumber: idx + 1,
-                          library: widget.library,
-                          isCurrent: widget.player.currentTrack?.id == track.id,
-                          isPlaying: widget.player.isPlaying,
-                          onTap: () => widget.player.playTrackList(
-                            tracks,
-                            startIndex: idx,
-                          ),
-                          onPlayNext: () => widget.player.playNext(track),
-                          onAddToQueue: () => widget.player.addToQueue(track),
-                          onOpenArtist: widget.onOpenArtist,
-                          onOpenAlbum: widget.onOpenCollection,
-                          onRemoveFromPlaylist: localPlaylist == null
-                              ? null
-                              : () => widget.library.removeTrackFromPlaylist(
-                                  localPlaylist.id,
-                                  track.id,
-                                ),
-                        );
-                      }),
-                  ],
-                ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
+        SectionHeader(
+          index: 1,
+          title: 'Programme',
+          trailing: Text(
+            '${tracks.length} ${tracks.length > 1 ? 'TITRES' : 'TITRE'}',
+            style: KikiText.eyebrow(color: k.textSoft),
+          ),
+        ),
+        if (tracks.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 28),
+            child: ListeningState(
+              icon: Icons.queue_music_rounded,
+              title: 'Aucun titre dans cette liste',
+              description:
+                  'Ajoute des morceaux depuis leur menu d’options pour la remplir.',
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Column(
+              children: tracks.asMap().entries.map((entry) {
+                final idx = entry.key;
+                final track = entry.value;
+                return TrackTile(
+                  track: track,
+                  indexNumber: idx + 1,
+                  library: widget.library,
+                  isCurrent: widget.player.currentTrack?.id == track.id,
+                  isPlaying: widget.player.isPlaying,
+                  onTap: () =>
+                      widget.player.playTrackList(tracks, startIndex: idx),
+                  onPlayNext: () => widget.player.playNext(track),
+                  onAddToQueue: () => widget.player.addToQueue(track),
+                  onOpenArtist: widget.onOpenArtist,
+                  onOpenAlbum: widget.onOpenCollection,
+                  onRemoveFromPlaylist: localPlaylist == null
+                      ? null
+                      : () => widget.library.removeTrackFromPlaylist(
+                          localPlaylist.id,
+                          track.id,
+                        ),
+                );
+              }).toList(),
+            ),
+          ),
       ],
+    );
+  }
+
+  Widget _topBar(String title) {
+    final k = context.kiki;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 24, 8),
+      child: Row(
+        children: [
+          IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            tooltip: 'Retour',
+            onPressed: widget.onBack,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title.toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: KikiText.display(26, color: k.text),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
