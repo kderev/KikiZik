@@ -127,7 +127,7 @@ jobs:
           codesign --verify --deep --strict "$app"
           entitlements=$(codesign -d --entitlements :- "$app" 2>/dev/null || true)
           echo "$entitlements"
-          if printf '%s\n' "$entitlements" | grep -A1 'com.apple.security.app-sandbox' | grep -q '<true/>'; then
+          if printf '%s\n' "$entitlements" | tr -d '\r\n' | grep -qE '<key>com\.apple\.security\.app-sandbox</key>[[:space:]]*<true/>'; then
             echo "App Sandbox must remain disabled for ad-hoc signed macOS DMG builds." >&2
             exit 1
           fi
