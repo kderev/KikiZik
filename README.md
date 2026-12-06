@@ -2,17 +2,21 @@
 
 Lecteur de musique cross-platform (macOS, Windows, Linux, iOS, Android) construit de zero en **Flutter / Dart**, propulse par un moteur **YouTube Music InnerTube** maison.
 
-## Télécharger KikiZik
+## Télécharger et installer
 
-Les installateurs et le code source sont disponibles dans la [dernière version GitHub](https://github.com/kderev/KikiZik/releases/latest). Choisissez le fichier adapté à votre système dans **Assets**.
+Les installateurs et les archives du code source sont disponibles dans [la dernière release](https://github.com/kderev/KikiZik/releases/latest). Sur téléphone, ouvrez la section **Assets** de la release pour afficher les fichiers.
 
-| Système | Fichier à télécharger | Installation |
+| Système | Téléchargement | Installation |
 | --- | --- | --- |
-| macOS (Apple Silicon et Intel) | `KikiZik-macOS-universal.dmg` | Ouvrez le DMG et glissez KikiZik dans Applications. |
-| Windows (x64) | `KikiZik-Windows-x64-Setup.exe` | Lancez l’installateur. |
-| Ubuntu 24.04 et Debian 13 (amd64) | `kikizik_*_amd64.deb` | Ouvrez le paquet ou utilisez `sudo apt install ./kikizik_*_amd64.deb`. |
+| macOS 12 ou ultérieur · Apple Silicon et Intel | [Télécharger le DMG](https://github.com/kderev/KikiZik/releases/latest/download/KikiZik-macOS-universal.dmg) | Ouvrez le DMG, glissez **KikiZik** dans **Applications**, puis ouvrez l’app depuis ce dossier. |
+| Windows · x64 | [Télécharger l’installateur .exe](https://github.com/kderev/KikiZik/releases/latest/download/KikiZik-Windows-x64-Setup.exe) | Ouvrez le fichier et suivez l’assistant. |
+| Ubuntu 24.04 et Debian 13 · amd64 | [Télécharger le paquet .deb](https://github.com/kderev/KikiZik/releases/latest#assets) | Choisissez `kikizik_<version>_amd64.deb` dans **Assets**, puis ouvrez-le avec votre installateur de paquets. |
 
-GitHub propose également **Source code (zip)** et **Source code (tar.gz)** pour chaque version. Le fichier `SHA256SUMS.txt` permet de vérifier les installateurs. Les versions actuelles sont distribuées sans notarisation Apple ni signature Authenticode.
+Sur macOS, le DMG est distribué sans notarisation. Si macOS bloque la première ouverture pour ce motif, ouvrez [les réglages de confidentialité et de sécurité](https://support.apple.com/fr-fr/102445), puis cliquez sur **Ouvrir quand même** après avoir tenté d’ouvrir l’app. Sous Windows, l’installateur est distribué sans signature Authenticode.
+
+Sous Linux, vous pouvez également installer le paquet depuis le dossier de téléchargement avec `sudo apt install ./kikizik_*_amd64.deb`.
+
+Le code source de chaque version est disponible en ZIP et TAR.GZ dans [les fichiers de la release](https://github.com/kderev/KikiZik/releases/latest#assets). Les empreintes SHA-256 sont dans [SHA256SUMS.txt](https://github.com/kderev/KikiZik/releases/latest/download/SHA256SUMS.txt). Android et iOS se compilent depuis les sources avec Flutter.
 
 ## Architecture (100% originale)
 
