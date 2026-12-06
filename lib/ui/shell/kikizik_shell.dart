@@ -10,6 +10,7 @@ import '../screens/home_screen.dart';
 import '../screens/library_screen.dart';
 import '../screens/search_screen.dart';
 import '../screens/settings_screen.dart';
+import '../screens/statistics_screen.dart';
 import '../theme/kikizik_theme.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/kiki_ui.dart';
@@ -47,7 +48,7 @@ class KikiZikShell extends StatefulWidget {
 }
 
 class _KikiZikShellState extends State<KikiZikShell> {
-  int _tabIndex = 0; // 0: Accueil, 1: Recherche, 2: Bibliothèque, 3: Réglages
+  int _tabIndex = 0;
   final List<_DetailRoute> _detailStack = <_DetailRoute>[];
   bool _queueOpen = false;
   final FocusNode _searchFocusNode = FocusNode();
@@ -241,6 +242,11 @@ class _KikiZikShellState extends State<KikiZikShell> {
                           label: 'Biblio',
                         ),
                         NavigationDestination(
+                          icon: Icon(Icons.bar_chart_outlined),
+                          selectedIcon: Icon(Icons.bar_chart_rounded),
+                          label: 'Stats',
+                        ),
+                        NavigationDestination(
                           icon: Icon(Icons.tune_outlined),
                           selectedIcon: Icon(Icons.tune_rounded),
                           label: 'Réglages',
@@ -311,6 +317,13 @@ class _KikiZikShellState extends State<KikiZikShell> {
           _navItem(
             context,
             index: 3,
+            icon: Icons.bar_chart_outlined,
+            activeIcon: Icons.bar_chart_rounded,
+            label: 'Statistiques',
+          ),
+          _navItem(
+            context,
+            index: 4,
             icon: Icons.tune_outlined,
             activeIcon: Icons.tune_rounded,
             label: 'Réglages',
@@ -333,9 +346,7 @@ class _KikiZikShellState extends State<KikiZikShell> {
                     padding: const EdgeInsets.only(bottom: 2),
                     child: ListTile(
                       dense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                      ),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                       horizontalTitleGap: 12,
                       leading: ArtworkImage(
                         url: cover,
@@ -524,6 +535,10 @@ class _KikiZikShellState extends State<KikiZikShell> {
           onOpenLocalPlaylist: _openLocalPlaylist,
           onOpenArtist: _openArtist,
           onOpenCollection: _openCollection,
+        ),
+        StatisticsScreen(
+          history: widget.library.listeningHistory,
+          onPlay: widget.player.playTrack,
         ),
         SettingsScreen(library: widget.library),
       ],

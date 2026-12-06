@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/music_models.dart';
+import 'listening_history.dart';
 
 /// Lightweight local storage for KikiZik (favorites, recent plays, local playlists, preferences).
 class LocalLibraryStore extends ChangeNotifier {
@@ -12,6 +13,7 @@ class LocalLibraryStore extends ChangeNotifier {
   static const _kAudioQualityKey = 'kikizik_audio_quality_v1';
   static const _kDarkModeKey = 'kikizik_dark_mode_v1';
 
+  final listeningHistory = ListeningHistory();
   SharedPreferences? _prefs;
 
   List<Track> _likedTracks = <Track>[];
@@ -30,7 +32,9 @@ class LocalLibraryStore extends ChangeNotifier {
 
   Future<void> init() async {
     try {
-      _prefs = await SharedPreferences.getInstance();
+      final preferences = await SharedPreferences.getInstance();
+      _prefs = preferences;
+      listeningHistory.load(preferences);
       _likedTracks = _decodeTrackList(_prefs?.getString(_kLikedKey));
       _recentTracks = _decodeTrackList(_prefs?.getString(_kRecentKey));
       _playlists = _decodePlaylists(_prefs?.getString(_kPlaylistsKey));
@@ -49,6 +53,12 @@ class LocalLibraryStore extends ChangeNotifier {
       _prefs = null;
     }
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    listeningHistory.dispose();
+    super.dispose();
   }
 
   bool isLiked(String trackId) => _likedTracks.any((t) => t.id == trackId);

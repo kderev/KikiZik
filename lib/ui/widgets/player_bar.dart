@@ -5,6 +5,7 @@ import '../../core/models/music_models.dart';
 import '../../core/storage/local_library_store.dart';
 import '../theme/kikizik_theme.dart';
 import 'artwork_image.dart';
+import 'audio_output_button.dart';
 import 'kiki_ui.dart';
 import 'listening_state.dart';
 
@@ -104,7 +105,11 @@ class PlayerBar extends StatelessWidget {
     if (artistId != null) onOpenArtist?.call(artistId);
   }
 
-  Widget _buildDesktopBar(BuildContext context, ThemeData theme, KikiPalette k) {
+  Widget _buildDesktopBar(
+    BuildContext context,
+    ThemeData theme,
+    KikiPalette k,
+  ) {
     final currentTrack = player.currentTrack;
     final liked = currentTrack != null && library.isLiked(currentTrack.id);
     final totalMs = player.duration.inMilliseconds;
@@ -371,7 +376,7 @@ class PlayerBar extends StatelessWidget {
                       onChanged: player.setVolume,
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  AudioOutputButton(player: player),
                   _ToggleIcon(
                     icon: Icons.queue_music_rounded,
                     active: isQueueOpen,
@@ -461,6 +466,7 @@ class PlayerBar extends StatelessWidget {
                           ? null
                           : player.togglePlayPause,
                     ),
+                    AudioOutputButton(player: player),
                     IconButton(
                       tooltip: 'Ouvrir la file d’attente',
                       icon: const Icon(Icons.queue_music_rounded),

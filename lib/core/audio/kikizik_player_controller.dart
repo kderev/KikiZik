@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart' hide Track;
 import '../models/music_models.dart';
 import '../storage/local_library_store.dart';
 import '../ytmusic/ytmusic_service.dart';
+import 'listening_recorder.dart';
 
 enum KikiZikRepeatMode {
   off,
@@ -35,6 +36,9 @@ class KikiZikPlayerController extends ChangeNotifier {
   final YtMusicService ytMusic;
   final LocalLibraryStore library;
   final Player _player;
+
+  late final _listening = ListeningRecorder(library.listeningHistory);
+  int _pendingSeeks = 0;
 
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   final Random _random = Random();
@@ -85,6 +89,11 @@ class KikiZikPlayerController extends ChangeNotifier {
   AudioStreamInfo? get currentStream => _currentStream;
   String? get errorMessage => _errorMessage;
 
+  List<AudioDevice> get audioDevices => _player.state.audioDevices;
+  AudioDevice get audioDevice => _player.state.audioDevice;
+  Future<void> setAudioDevice(AudioDevice device) =>
+      _player.setAudioDevice(device);
+
   bool get hasPrevious =>
       _currentIndex > 0 ||
       _position.inSeconds > 3 ||
@@ -99,9 +108,17 @@ class KikiZikPlayerController extends ChangeNotifier {
     unawaited(_player.setVolume(_volume * 100).catchError((_) {}));
 
     _subscriptions.add(
+      _player.stream.audioDevice.listen((_) => notifyListeners()),
+    );
+    _subscriptions.add(
+      _player.stream.audioDevices.listen((_) => notifyListeners()),
+    );
+
+    _subscriptions.add(
       _player.stream.playing.listen((playing) {
         if (_isPlaying != playing) {
           _isPlaying = playing;
+          if (!playing) _listening.interrupt();
           notifyListeners();
         }
       }),
@@ -111,6 +128,7 @@ class KikiZikPlayerController extends ChangeNotifier {
       _player.stream.buffering.listen((buffering) {
         if (_isBuffering != buffering) {
           _isBuffering = buffering;
+          if (buffering) _listening.interrupt();
           notifyListeners();
         }
       }),
@@ -118,6 +136,10 @@ class KikiZikPlayerController extends ChangeNotifier {
 
     _subscriptions.add(
       _player.stream.position.listen((pos) {
+        _listening.sample(
+          pos,
+          playing: _isPlaying && !_isBuffering && _pendingSeeks == 0,
+        );
         _position = pos;
         notifyListeners();
       }),
@@ -141,6 +163,7 @@ class KikiZikPlayerController extends ChangeNotifier {
 
     _subscriptions.add(
       _player.stream.completed.listen((completed) {
+        if (completed) _listening.finish();
         if (completed && !_isResolving && !_handlingCompletion) {
           _onTrackCompleted();
         }
@@ -150,6 +173,7 @@ class KikiZikPlayerController extends ChangeNotifier {
     _subscriptions.add(
       _player.stream.error.listen((err) {
         if (err.isNotEmpty) {
+          _listening.interrupt();
           _errorMessage = 'Erreur audio : $err';
           notifyListeners();
         }
@@ -233,6 +257,7 @@ class KikiZikPlayerController extends ChangeNotifier {
   }
 
   Future<void> clearQueue() async {
+    _listening.finish();
     _requestToken++;
     _queue.clear();
     _currentIndex = -1;
@@ -268,7 +293,13 @@ class KikiZikPlayerController extends ChangeNotifier {
     );
     _position = clamped;
     notifyListeners();
-    await _player.seek(clamped);
+    _listening.interrupt();
+    _pendingSeeks++;
+    try {
+      await _player.seek(clamped);
+    } finally {
+      _pendingSeeks--;
+    }
   }
 
   Future<void> seekRelative(Duration delta) async {
@@ -377,6 +408,8 @@ class KikiZikPlayerController extends ChangeNotifier {
     try {
       if (_repeatMode == KikiZikRepeatMode.one) {
         await seek(Duration.zero);
+        final track = currentTrack;
+        if (track != null) _listening.start(track);
         await _player.play();
       } else {
         await skipNext();
@@ -417,6 +450,7 @@ class KikiZikPlayerController extends ChangeNotifier {
         _duration = Duration(milliseconds: stream.durationMs!);
       }
 
+      _listening.finish();
       await _player.open(
         Media(
           stream.url,
@@ -426,6 +460,7 @@ class KikiZikPlayerController extends ChangeNotifier {
       );
       if (token != _requestToken) return;
 
+      _listening.start(track);
       playbackStarted = true;
       unawaited(library.recordPlay(track));
     } catch (e) {
@@ -462,6 +497,7 @@ class KikiZikPlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _listening.finish();
     _disposed = true;
     _requestToken++;
     for (final sub in _subscriptions) {

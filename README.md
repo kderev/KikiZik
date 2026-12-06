@@ -18,6 +18,17 @@ Sous Linux, vous pouvez également installer le paquet depuis le dossier de tél
 
 Le code source de chaque version est disponible en ZIP et TAR.GZ dans [les fichiers de la release](https://github.com/kderev/KikiZik/releases/latest#assets). Les empreintes SHA-256 sont dans [SHA256SUMS.txt](https://github.com/kderev/KikiZik/releases/latest/download/SHA256SUMS.txt). Android et iOS se compilent depuis les sources avec Flutter.
 
+## Aperçu
+
+![Page Statistiques de KikiZik avec des données de démonstration](docs/screenshots/statistiques.jpg)
+
+![Sélecteur de sortie audio de KikiZik sur macOS avec des appareils de démonstration](docs/screenshots/sortie-audio.jpg)
+
+## Sortie audio et statistiques
+
+- **Sortie audio** dans le lecteur. Sur macOS, choisissez **AirPlay** puis votre enceinte ou votre Apple TV dans **Son → Sortie**. Sur iOS, le lecteur présente le sélecteur AirPlay d’Apple. Les versions desktop proposent également les sorties audio reconnues par le moteur de lecture.
+- **Statistiques** dans la navigation. Consultez le temps écouté, l’activité, les classements et le journal détaillé. Les données restent sur l’appareil. Les écoutes datées et leur durée sont comptabilisées à partir de la version 1.1.
+
 ## Architecture (100% originale)
 
 - **`lib/core/ytmusic/`** — Moteur InnerTube v1 ecrit de zero en Dart :

@@ -10,6 +10,24 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
+    let audioOutput = FlutterMethodChannel(
+      name: "kikizik/audio_output",
+      binaryMessenger: flutterViewController.engine.binaryMessenger
+    )
+    audioOutput.setMethodCallHandler { call, result in
+      guard call.method == "openSoundSettings" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let pane = if #available(macOS 13, *) {
+        "com.apple.Sound-Settings.extension"
+      } else {
+        "com.apple.preference.sound"
+      }
+      let url = URL(string: "x-apple.systempreferences:\(pane)")!
+      result(NSWorkspace.shared.open(url))
+    }
+
     super.awakeFromNib()
   }
 }
