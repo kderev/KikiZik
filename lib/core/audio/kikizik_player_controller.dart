@@ -21,6 +21,12 @@ enum KikiZikRepeatMode {
   };
 }
 
+// Identity distinguishes two occurrences of the same track in a queue.
+class _QueueItem {
+  _QueueItem(this.track);
+  final Track track;
+}
+
 /// Core audio playback & queue controller for KikiZik, powered by media_kit + YtMusicService.
 class KikiZikPlayerController extends ChangeNotifier {
   KikiZikPlayerController({
@@ -30,6 +36,13 @@ class KikiZikPlayerController extends ChangeNotifier {
   }) : _player =
            player ??
            Player(configuration: const PlayerConfiguration(title: 'KikiZik')) {
+    _volume = library.volume;
+    _isMuted = _volume == 0;
+    if (!_isMuted) _volumeBeforeMute = _volume;
+    _repeatMode = KikiZikRepeatMode.values.firstWhere(
+      (mode) => mode.name == library.repeatMode,
+      orElse: () => KikiZikRepeatMode.off,
+    );
     _bindStreams();
   }
 
@@ -37,20 +50,27 @@ class KikiZikPlayerController extends ChangeNotifier {
   final LocalLibraryStore library;
   final Player _player;
 
-  late final _listening = ListeningRecorder(library.listeningHistory);
+  late final _listening = ListeningRecorder(
+    library.listeningHistory,
+    onQualified: (track) => unawaited(library.recordPlay(track)),
+  );
   int _pendingSeeks = 0;
 
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   final Random _random = Random();
 
-  List<Track> _queue = <Track>[];
+  final _queue = <_QueueItem>[];
+  final _original = <_QueueItem>[];
+  final _history = <_QueueItem>[];
+  _QueueItem? _openedItem;
+  Future<void> _volumeChanges = Future.value();
   int _currentIndex = -1;
   bool _isPlaying = false;
   bool _isBuffering = false;
   bool _isResolving = false;
-  Duration _position = Duration.zero;
+  final positionNotifier = ValueNotifier(Duration.zero);
+  final bufferedNotifier = ValueNotifier(Duration.zero);
   Duration _duration = Duration.zero;
-  Duration _buffered = Duration.zero;
   double _volume = 0.85;
   double _volumeBeforeMute = 0.85;
   bool _isMuted = false;
@@ -69,19 +89,19 @@ class KikiZikPlayerController extends ChangeNotifier {
     super.notifyListeners();
   }
 
-  List<Track> get queue => List.unmodifiable(_queue);
+  List<Track> get queue => List.unmodifiable(_queue.map((item) => item.track));
   int get currentIndex => _currentIndex;
   Track? get currentTrack =>
       (_currentIndex >= 0 && _currentIndex < _queue.length)
-      ? _queue[_currentIndex]
+      ? _queue[_currentIndex].track
       : null;
 
   bool get isPlaying => _isPlaying;
   bool get isBuffering => _isBuffering || _isResolving;
   bool get isResolving => _isResolving;
-  Duration get position => _position;
+  Duration get position => positionNotifier.value;
   Duration get duration => _duration;
-  Duration get buffered => _buffered;
+  Duration get buffered => bufferedNotifier.value;
   double get volume => _isMuted ? 0.0 : _volume;
   bool get isMuted => _isMuted;
   bool get shuffleEnabled => _shuffleEnabled;
@@ -95,17 +115,18 @@ class KikiZikPlayerController extends ChangeNotifier {
       _player.setAudioDevice(device);
 
   bool get hasPrevious =>
-      _currentIndex > 0 ||
-      _position.inSeconds > 3 ||
-      _repeatMode == KikiZikRepeatMode.all;
+      _queue.isNotEmpty &&
+      (_history.isNotEmpty ||
+          _currentIndex > 0 ||
+          positionNotifier.value.inSeconds > 3 ||
+          _repeatMode == KikiZikRepeatMode.all);
   bool get hasNext =>
       _queue.isNotEmpty &&
       (_currentIndex < _queue.length - 1 ||
-          _repeatMode == KikiZikRepeatMode.all ||
-          _shuffleEnabled);
+          _repeatMode == KikiZikRepeatMode.all);
 
   void _bindStreams() {
-    unawaited(_player.setVolume(_volume * 100).catchError((_) {}));
+    _volumeChanges = _player.setVolume(_volume * 100).catchError((_) {});
 
     _subscriptions.add(
       _player.stream.audioDevice.listen((_) => notifyListeners()),
@@ -116,6 +137,7 @@ class KikiZikPlayerController extends ChangeNotifier {
 
     _subscriptions.add(
       _player.stream.playing.listen((playing) {
+        if (_isResolving && _currentStream == null) return;
         if (_isPlaying != playing) {
           _isPlaying = playing;
           if (!playing) _listening.interrupt();
@@ -126,6 +148,7 @@ class KikiZikPlayerController extends ChangeNotifier {
 
     _subscriptions.add(
       _player.stream.buffering.listen((buffering) {
+        if (_isResolving && _currentStream == null) return;
         if (_isBuffering != buffering) {
           _isBuffering = buffering;
           if (buffering) _listening.interrupt();
@@ -136,17 +159,18 @@ class KikiZikPlayerController extends ChangeNotifier {
 
     _subscriptions.add(
       _player.stream.position.listen((pos) {
+        if (_isResolving && _currentStream == null) return;
         _listening.sample(
           pos,
           playing: _isPlaying && !_isBuffering && _pendingSeeks == 0,
         );
-        _position = pos;
-        notifyListeners();
+        positionNotifier.value = pos;
       }),
     );
 
     _subscriptions.add(
       _player.stream.duration.listen((dur) {
+        if (_isResolving && _currentStream == null) return;
         if (dur > Duration.zero && _duration != dur) {
           _duration = dur;
           notifyListeners();
@@ -156,25 +180,28 @@ class KikiZikPlayerController extends ChangeNotifier {
 
     _subscriptions.add(
       _player.stream.buffer.listen((buf) {
-        _buffered = buf;
-        notifyListeners();
+        if (_isResolving && _currentStream == null) return;
+        bufferedNotifier.value = buf;
       }),
     );
 
     _subscriptions.add(
       _player.stream.completed.listen((completed) {
+        if (_isResolving && _currentStream == null) return;
         if (completed) _listening.finish();
         if (completed && !_isResolving && !_handlingCompletion) {
-          _onTrackCompleted();
+          unawaited(_onTrackCompleted());
         }
       }),
     );
 
     _subscriptions.add(
       _player.stream.error.listen((err) {
+        if (_isResolving && _currentStream == null) return;
         if (err.isNotEmpty) {
           _listening.interrupt();
-          _errorMessage = 'Erreur audio : $err';
+          _errorMessage =
+              'La lecture a été interrompue. Réessaie dans un instant.';
           notifyListeners();
         }
       }),
@@ -182,8 +209,7 @@ class KikiZikPlayerController extends ChangeNotifier {
   }
 
   Future<void> playTrack(Track track, {bool startRadio = true}) async {
-    _queue = <Track>[track];
-    _currentIndex = 0;
+    _replaceQueue([track], 0, false);
     await _loadAndPlayCurrent(startRadio: startRadio);
   }
 
@@ -193,21 +219,36 @@ class KikiZikPlayerController extends ChangeNotifier {
     bool shuffle = false,
   }) async {
     if (tracks.isEmpty) return;
-    final list = List<Track>.from(tracks);
-    var targetIndex = startIndex.clamp(0, list.length - 1);
-
-    if (shuffle) {
-      final chosen = list.removeAt(targetIndex);
-      list.shuffle(_random);
-      list.insert(0, chosen);
-      targetIndex = 0;
-      _shuffleEnabled = true;
-    }
-
-    _queue = list;
-    _currentIndex = targetIndex;
-    notifyListeners();
+    _replaceQueue(tracks, startIndex.clamp(0, tracks.length - 1), shuffle);
     await _loadAndPlayCurrent();
+  }
+
+  void _replaceQueue(List<Track> tracks, int index, bool shuffle) {
+    _history.clear();
+    _openedItem = null;
+    _original
+      ..clear()
+      ..addAll(tracks.map(_QueueItem.new));
+    _queue
+      ..clear()
+      ..addAll(_original);
+    _currentIndex = index;
+    _shuffleEnabled = shuffle;
+    if (shuffle) _shuffleFromCurrent();
+  }
+
+  void _shuffleFromCurrent() {
+    final current = _queue.removeAt(_currentIndex);
+    _queue.shuffle(_random); // Fisher-Yates without replacement.
+    _queue.insert(0, current);
+    _currentIndex = 0;
+  }
+
+  void _rememberCurrent() {
+    // A selection that was superseded or failed to open was never played.
+    if (_openedItem != _queue[_currentIndex]) return;
+    if (_history.length == 1000) _history.removeAt(0);
+    _history.add(_queue[_currentIndex]);
   }
 
   void addToQueue(Track track) {
@@ -215,7 +256,9 @@ class KikiZikPlayerController extends ChangeNotifier {
       unawaited(playTrack(track, startRadio: false));
       return;
     }
-    _queue.add(track);
+    final item = _QueueItem(track);
+    _original.add(item);
+    _queue.add(item);
     notifyListeners();
   }
 
@@ -225,12 +268,17 @@ class KikiZikPlayerController extends ChangeNotifier {
       return;
     }
     final insertAt = (_currentIndex + 1).clamp(0, _queue.length);
-    _queue.insert(insertAt, track);
+    final item = _QueueItem(track);
+    _original.insert(_original.indexOf(_queue[_currentIndex]) + 1, item);
+    _queue.insert(insertAt, item);
     notifyListeners();
   }
 
   void removeFromQueue(int index) {
     if (index < 0 || index >= _queue.length) return;
+    final item = _queue[index];
+    _original.remove(item);
+    _history.removeWhere((previous) => previous == item);
     if (index == _currentIndex) {
       _queue.removeAt(index);
       if (_queue.isEmpty) {
@@ -251,23 +299,26 @@ class KikiZikPlayerController extends ChangeNotifier {
 
   Future<void> jumpToQueueIndex(int index) async {
     if (index < 0 || index >= _queue.length) return;
+    if (_currentIndex != index) _rememberCurrent();
     _currentIndex = index;
-    notifyListeners();
     await _loadAndPlayCurrent();
   }
 
   Future<void> clearQueue() async {
     _listening.finish();
     _requestToken++;
+    _history.clear();
+    _openedItem = null;
+    _original.clear();
     _queue.clear();
     _currentIndex = -1;
     _isPlaying = false;
     _isBuffering = false;
     _isResolving = false;
     _currentStream = null;
-    _position = Duration.zero;
+    positionNotifier.value = Duration.zero;
     _duration = Duration.zero;
-    _buffered = Duration.zero;
+    bufferedNotifier.value = Duration.zero;
     _errorMessage = null;
     final stopping = _player.stop();
     notifyListeners();
@@ -276,7 +327,11 @@ class KikiZikPlayerController extends ChangeNotifier {
 
   Future<void> togglePlayPause() async {
     if (currentTrack == null || _isResolving) return;
-    if (_errorMessage != null) {
+    if (!_isPlaying && _currentStream?.isExpired == true) {
+      await _loadAndPlayCurrent(forceRefresh: true, resumeAt: position);
+      return;
+    }
+    if (_errorMessage != null || _currentStream == null) {
       await _loadAndPlayCurrent(forceRefresh: true);
       return;
     }
@@ -284,15 +339,14 @@ class KikiZikPlayerController extends ChangeNotifier {
   }
 
   Future<void> seek(Duration target) async {
-    if (currentTrack == null) return;
+    if (currentTrack == null || _currentStream == null) return;
     final maxMs = _duration.inMilliseconds;
     final clamped = Duration(
       milliseconds: maxMs > 0
           ? target.inMilliseconds.clamp(0, maxMs)
-          : target.inMilliseconds.clamp(0, 0),
+          : max(0, target.inMilliseconds),
     );
-    _position = clamped;
-    notifyListeners();
+    positionNotifier.value = clamped;
     _listening.interrupt();
     _pendingSeeks++;
     try {
@@ -303,34 +357,26 @@ class KikiZikPlayerController extends ChangeNotifier {
   }
 
   Future<void> seekRelative(Duration delta) async {
-    await seek(_position + delta);
+    await seek(positionNotifier.value + delta);
   }
 
   Future<void> skipNext() async {
     if (_queue.isEmpty) return;
 
-    if (_shuffleEnabled && _queue.length > 1) {
-      int nextIdx;
-      do {
-        nextIdx = _random.nextInt(_queue.length);
-      } while (nextIdx == _currentIndex);
-      _currentIndex = nextIdx;
-      notifyListeners();
-      await _loadAndPlayCurrent();
-      return;
-    }
-
     if (_currentIndex < _queue.length - 1) {
-      _currentIndex++;
-      notifyListeners();
-      await _loadAndPlayCurrent();
+      await jumpToQueueIndex(_currentIndex + 1);
       return;
     }
 
     if (_repeatMode == KikiZikRepeatMode.all) {
-      _currentIndex = 0;
-      notifyListeners();
-      await _loadAndPlayCurrent();
+      if (_shuffleEnabled && _queue.length > 1) {
+        _rememberCurrent();
+        _shuffleFromCurrent();
+        _queue.add(_queue.removeAt(0));
+        await _loadAndPlayCurrent();
+      } else {
+        await jumpToQueueIndex(0);
+      }
       return;
     }
 
@@ -340,26 +386,25 @@ class KikiZikPlayerController extends ChangeNotifier {
       final token = _requestToken;
       await _appendRadioFor(seed, token);
       if (token == _requestToken && _currentIndex + 1 < _queue.length) {
-        _currentIndex++;
-        notifyListeners();
-        await _loadAndPlayCurrent();
+        await jumpToQueueIndex(_currentIndex + 1);
       }
     }
   }
 
   Future<void> skipPrevious() async {
     if (_queue.isEmpty) return;
-    if (_position.inSeconds > 3) {
+    if (positionNotifier.value.inSeconds > 3) {
       await seek(Duration.zero);
       return;
     }
-    if (_currentIndex > 0) {
+    if (_history.isNotEmpty) {
+      _currentIndex = _queue.indexOf(_history.removeLast());
+      await _loadAndPlayCurrent();
+    } else if (_currentIndex > 0) {
       _currentIndex--;
-      notifyListeners();
       await _loadAndPlayCurrent();
     } else if (_repeatMode == KikiZikRepeatMode.all) {
       _currentIndex = _queue.length - 1;
-      notifyListeners();
       await _loadAndPlayCurrent();
     } else {
       await seek(Duration.zero);
@@ -368,34 +413,47 @@ class KikiZikPlayerController extends ChangeNotifier {
 
   void toggleShuffle() {
     _shuffleEnabled = !_shuffleEnabled;
+    if (_queue.isNotEmpty) {
+      if (_shuffleEnabled) {
+        _shuffleFromCurrent();
+      } else {
+        final current = _queue[_currentIndex];
+        _queue
+          ..clear()
+          ..addAll(_original);
+        _currentIndex = _queue.indexOf(current);
+      }
+    }
     notifyListeners();
   }
 
   void cycleRepeatMode() {
     _repeatMode = _repeatMode.next;
+    unawaited(library.setRepeatMode(_repeatMode.name));
     notifyListeners();
   }
 
-  Future<void> setVolume(double value) async {
-    final clamped = value.clamp(0.0, 1.0);
-    _volume = clamped;
-    _isMuted = clamped == 0.0;
-    if (clamped > 0) _volumeBeforeMute = clamped;
-    await _player.setVolume(clamped * 100);
-    notifyListeners();
-  }
+  Future<void> setVolume(double value) => _changeVolume(value.clamp(0.0, 1.0));
 
-  Future<void> toggleMute() async {
-    if (_isMuted) {
-      _isMuted = false;
-      _volume = _volumeBeforeMute > 0 ? _volumeBeforeMute : 0.85;
-      await _player.setVolume(_volume * 100);
-    } else {
-      _volumeBeforeMute = _volume > 0 ? _volume : 0.85;
-      _isMuted = true;
-      await _player.setVolume(0);
-    }
-    notifyListeners();
+  Future<void> toggleMute() => _changeVolume(null);
+
+  Future<void> _changeVolume(double? requested) {
+    return _volumeChanges = _volumeChanges.then((_) async {
+      if (_disposed) return;
+      final next = requested ?? (_isMuted ? _volumeBeforeMute : 0.0);
+      try {
+        await _player.setVolume(next * 100);
+      } catch (error) {
+        debugPrint('Volume inchangé : $error');
+        return;
+      }
+      if (_disposed) return;
+      _volume = next;
+      _isMuted = next == 0;
+      if (!_isMuted) _volumeBeforeMute = next;
+      unawaited(library.setVolume(next));
+      notifyListeners();
+    });
   }
 
   void dismissError() {
@@ -405,11 +463,18 @@ class KikiZikPlayerController extends ChangeNotifier {
 
   Future<void> _onTrackCompleted() async {
     _handlingCompletion = true;
+    final token = _requestToken;
     try {
       if (_repeatMode == KikiZikRepeatMode.one) {
+        if (_currentStream?.isExpired == true) {
+          await _loadAndPlayCurrent(forceRefresh: true);
+          return;
+        }
         await seek(Duration.zero);
+        if (token != _requestToken) return;
         final track = currentTrack;
-        if (track != null) _listening.start(track);
+        if (track == null) return;
+        _listening.start(track);
         await _player.play();
       } else {
         await skipNext();
@@ -422,22 +487,42 @@ class KikiZikPlayerController extends ChangeNotifier {
   Future<void> _loadAndPlayCurrent({
     bool forceRefresh = false,
     bool startRadio = false,
+    Duration? resumeAt,
   }) async {
     final track = currentTrack;
     if (track == null) return;
 
     final token = ++_requestToken;
+    final shouldStop = _currentStream != null || _isPlaying || _isBuffering;
+    _openedItem = null;
+    if (resumeAt == null) {
+      _listening.finish();
+    } else {
+      _listening.interrupt();
+    }
+    _currentStream = null;
+    _isPlaying = false;
+    _isBuffering = false;
     _isResolving = true;
     _errorMessage = null;
-    _position = Duration.zero;
-    _buffered = Duration.zero;
-    _duration = track.durationSeconds != null
-        ? Duration(seconds: track.durationSeconds!)
-        : Duration.zero;
+    positionNotifier.value = resumeAt ?? Duration.zero;
+    bufferedNotifier.value = Duration.zero;
+    if (resumeAt == null) {
+      _duration = track.durationSeconds != null
+          ? Duration(seconds: track.durationSeconds!)
+          : Duration.zero;
+    }
     notifyListeners();
 
     var playbackStarted = false;
     try {
+      if (shouldStop) {
+        try {
+          await _player.stop();
+        } catch (_) {}
+        if (token != _requestToken) return;
+      }
+
       final stream = await ytMusic.resolveAudioStream(
         track.id,
         quality: library.audioQuality,
@@ -450,22 +535,30 @@ class KikiZikPlayerController extends ChangeNotifier {
         _duration = Duration(milliseconds: stream.durationMs!);
       }
 
-      _listening.finish();
       await _player.open(
         Media(
           stream.url,
           httpHeaders: stream.headers.isEmpty ? null : stream.headers,
         ),
-        play: true,
+        play: resumeAt == null,
       );
       if (token != _requestToken) return;
 
-      _listening.start(track);
+      if (resumeAt != null) {
+        if (resumeAt > Duration.zero) await seek(resumeAt);
+        if (token != _requestToken) return;
+        await _player.play();
+        if (token != _requestToken) return;
+      } else {
+        _listening.start(track);
+      }
+      _openedItem = _queue[_currentIndex];
       playbackStarted = true;
-      unawaited(library.recordPlay(track));
     } catch (e) {
       if (token != _requestToken) return;
-      _errorMessage = 'Impossible de lire "${track.title}" : $e';
+      debugPrint('Échec de lecture : $e');
+      _errorMessage =
+          'Impossible de lire « ${track.title} ». Vérifie ta connexion ou essaie un autre titre.';
     } finally {
       if (token == _requestToken) {
         _isResolving = false;
@@ -481,13 +574,16 @@ class KikiZikPlayerController extends ChangeNotifier {
     try {
       final radioTracks = await ytMusic.fetchRadio(seed.id);
       if (token != _requestToken || radioTracks.isEmpty) return;
-      final existingIds = _queue.map((t) => t.id).toSet();
+      final existingIds = _queue.map((t) => t.track.id).toSet();
       final additions = radioTracks
           .where((t) => existingIds.add(t.id))
           .take(25)
           .toList();
       if (additions.isNotEmpty) {
-        _queue.addAll(additions);
+        final items = additions.map(_QueueItem.new).toList();
+        _original.addAll(items);
+        if (_shuffleEnabled) items.shuffle(_random);
+        _queue.addAll(items);
         notifyListeners();
       }
     } catch (_) {
@@ -501,8 +597,10 @@ class KikiZikPlayerController extends ChangeNotifier {
     _disposed = true;
     _requestToken++;
     for (final sub in _subscriptions) {
-      sub.cancel();
+      unawaited(sub.cancel());
     }
+    positionNotifier.dispose();
+    bufferedNotifier.dispose();
     unawaited(_player.dispose());
     super.dispose();
   }

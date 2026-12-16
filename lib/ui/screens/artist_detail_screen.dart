@@ -70,10 +70,10 @@ class _ArtistDetailScreenState extends State<ArtistDetailScreen> {
         _artist = detail;
         _loading = false;
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted || token != _loadToken) return;
       setState(() {
-        _error = 'Impossible de charger cet artiste ($e)';
+        _error = 'Vérifie ta connexion, puis réessaie dans un instant.';
         _loading = false;
       });
     }
@@ -288,8 +288,8 @@ class _ArtistDetailScreenState extends State<ArtistDetailScreen> {
                                             size: 18,
                                           ),
                                           label: const Text('Aléatoire'),
-                                          onPressed: () => widget.player
-                                              .playTrackList(
+                                          onPressed: () =>
+                                              widget.player.playTrackList(
                                                 artist.topSongs,
                                                 shuffle: true,
                                               ),

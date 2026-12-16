@@ -34,12 +34,19 @@ enum _Period {
 }
 
 class _StatisticsScreenState extends State<StatisticsScreen> {
+  final TextEditingController _queryController = TextEditingController();
   _Period _period = _Period.month;
   String _query = '';
   List<ListeningEntry>? _source;
   String? _day;
   _Period? _summarizedPeriod;
   late _Summary _summary;
+
+  @override
+  void dispose() {
+    _queryController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -167,9 +174,20 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               if (summary.entries.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 TextField(
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search_rounded),
+                  controller: _queryController,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search_rounded),
                     hintText: 'Filtrer par titre, artiste ou album',
+                    suffixIcon: _query.isNotEmpty
+                        ? IconButton(
+                            tooltip: 'Effacer le filtre',
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () {
+                              _queryController.clear();
+                              setState(() => _query = '');
+                            },
+                          )
+                        : null,
                   ),
                   onChanged: (value) =>
                       setState(() => _query = value.trim().toLowerCase()),
@@ -237,7 +255,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label, style: TextStyle(color: k.textSoft)),
-          Text(value, style: KikiText.display(27, color: k.gold)),
+          Text(value, style: KikiText.display(27, color: k.accent)),
         ],
       ),
     );
@@ -286,7 +304,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                       const SizedBox(width: 8),
                       Text(
                         _duration(rank.duration),
-                        style: TextStyle(color: k.gold),
+                        style: TextStyle(color: k.accent),
                       ),
                     ],
                   ),
@@ -303,9 +321,10 @@ class _Summary {
   _Summary(List<ListeningEntry> source, DateTime today, int? days) {
     final end = DateTime.utc(today.year, today.month, today.day);
     final earliest = source.isEmpty ? today : source.last.startedAt.toLocal();
-    final start = days == null
+    final rawStart = days == null
         ? DateTime.utc(earliest.year, earliest.month, earliest.day)
         : end.subtract(Duration(days: days - 1));
+    final start = rawStart.isAfter(end) ? end : rawStart;
     final dayCount = math.max(1, end.difference(start).inDays + 1);
     final width = (dayCount / 14).ceil();
 
@@ -333,7 +352,7 @@ class _Summary {
       );
       final credited = <String>{};
       for (final artist in track.artists) {
-        final id = artist.id ?? artist.name.toLowerCase();
+        final id = artist.name.trim().toLowerCase();
         if (credited.add(id)) _add(artists, id, artist.name, entry.listened);
       }
       final album = track.album;

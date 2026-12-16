@@ -27,6 +27,13 @@ class PlayerBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([player, library]),
+      builder: (context, _) => _buildBar(context),
+    );
+  }
+
+  Widget _buildBar(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final k = context.kiki;
@@ -97,12 +104,11 @@ class PlayerBar extends StatelessWidget {
     );
   }
 
-  void _openPrimaryArtist(Track track) {
-    final artistId = track.artists
-        .where((a) => a.id != null)
+  String? _primaryArtistId(Track track) {
+    return track.artists
+        .where((a) => a.id != null && a.id!.isNotEmpty)
         .map((a) => a.id!)
         .firstOrNull;
-    if (artistId != null) onOpenArtist?.call(artistId);
   }
 
   Widget _buildDesktopBar(
@@ -112,11 +118,6 @@ class PlayerBar extends StatelessWidget {
   ) {
     final currentTrack = player.currentTrack;
     final liked = currentTrack != null && library.isLiked(currentTrack.id);
-    final totalMs = player.duration.inMilliseconds;
-    final posMs = player.position.inMilliseconds.clamp(
-      0,
-      totalMs > 0 ? totalMs : 1,
-    );
     final width = MediaQuery.sizeOf(context).width;
     final sideWidth = width < 980 ? 220.0 : 300.0;
 
@@ -183,7 +184,13 @@ class PlayerBar extends StatelessWidget {
                                 const SizedBox(height: 3),
                                 _ArtistLink(
                                   text: currentTrack.artistText,
-                                  onTap: () => _openPrimaryArtist(currentTrack),
+                                  onTap: switch (_primaryArtistId(
+                                    currentTrack,
+                                  )) {
+                                    final id? when onOpenArtist != null =>
+                                      () => onOpenArtist!(id),
+                                    _ => null,
+                                  },
                                 ),
                               ],
                             ),
@@ -212,94 +219,10 @@ class PlayerBar extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      _ToggleIcon(
-                        icon: Icons.shuffle_rounded,
-                        active: player.shuffleEnabled,
-                        tooltip: 'Aléatoire',
-                        onPressed: player.toggleShuffle,
-                      ),
-                      const SizedBox(width: 6),
-                      IconButton(
-                        icon: Icon(
-                          Icons.skip_previous_rounded,
-                          size: 26,
-                          color: k.text,
-                        ),
-                        tooltip: 'Précédent',
-                        onPressed: currentTrack == null
-                            ? null
-                            : player.skipPrevious,
-                      ),
-                      const SizedBox(width: 8),
-                      GoldPlayButton(
-                        size: 44,
-                        isPlaying: player.isPlaying,
-                        isBuffering: player.isBuffering,
-                        onPressed: currentTrack == null
-                            ? null
-                            : player.togglePlayPause,
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        icon: Icon(
-                          Icons.skip_next_rounded,
-                          size: 26,
-                          color: k.text,
-                        ),
-                        tooltip: 'Suivant',
-                        onPressed: currentTrack == null
-                            ? null
-                            : player.skipNext,
-                      ),
-                      const SizedBox(width: 6),
-                      _ToggleIcon(
-                        icon: player.repeatMode == KikiZikRepeatMode.one
-                            ? Icons.repeat_one_rounded
-                            : Icons.repeat_rounded,
-                        active: player.repeatMode != KikiZikRepeatMode.off,
-                        tooltip: 'Répéter',
-                        onPressed: player.cycleRepeatMode,
-                      ),
-                    ],
-                  ),
+                  _controls(k),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 560),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 44,
-                          child: Text(
-                            _fmtDuration(player.position),
-                            textAlign: TextAlign.right,
-                            style: KikiText.mono(color: k.textSoft, size: 11),
-                          ),
-                        ),
-                        Expanded(
-                          child: _RevealSlider(
-                            semanticFormatterCallback: (v) =>
-                                'Position : ${_fmtDuration(Duration(milliseconds: (v * totalMs).round()))}',
-                            value: totalMs > 0 ? posMs / totalMs : 0.0,
-                            onChanged: totalMs > 0
-                                ? (v) => player.seek(
-                                    Duration(
-                                      milliseconds: (v * totalMs).round(),
-                                    ),
-                                  )
-                                : null,
-                          ),
-                        ),
-                        SizedBox(
-                          width: 44,
-                          child: Text(
-                            _fmtDuration(player.duration),
-                            style: KikiText.mono(color: k.textSoft, size: 11),
-                          ),
-                        ),
-                      ],
-                    ),
+                    child: _seekBar(),
                   ),
                 ],
               ),
@@ -392,14 +315,164 @@ class PlayerBar extends StatelessWidget {
     );
   }
 
+  Widget _controls(KikiPalette k) {
+    final currentTrack = player.currentTrack;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _ToggleIcon(
+          icon: Icons.shuffle_rounded,
+          active: player.shuffleEnabled,
+          tooltip: 'Aléatoire',
+          onPressed: player.toggleShuffle,
+        ),
+        const SizedBox(width: 6),
+        IconButton(
+          icon: Icon(Icons.skip_previous_rounded, size: 26, color: k.text),
+          tooltip: 'Précédent',
+          onPressed: currentTrack == null ? null : player.skipPrevious,
+        ),
+        const SizedBox(width: 8),
+        GoldPlayButton(
+          size: 44,
+          isPlaying: player.isPlaying,
+          isBuffering: player.isBuffering,
+          onPressed: currentTrack == null ? null : player.togglePlayPause,
+        ),
+        const SizedBox(width: 8),
+        IconButton(
+          icon: Icon(Icons.skip_next_rounded, size: 26, color: k.text),
+          tooltip: 'Suivant',
+          onPressed: currentTrack == null ? null : player.skipNext,
+        ),
+        const SizedBox(width: 6),
+        _ToggleIcon(
+          icon: player.repeatMode == KikiZikRepeatMode.one
+              ? Icons.repeat_one_rounded
+              : Icons.repeat_rounded,
+          active: player.repeatMode != KikiZikRepeatMode.off,
+          tooltip: 'Répéter',
+          onPressed: player.cycleRepeatMode,
+        ),
+      ],
+    );
+  }
+
+  Widget _seekBar() => ListenableBuilder(
+    listenable: Listenable.merge([
+      player.positionNotifier,
+      player.bufferedNotifier,
+    ]),
+    builder: (_, _) => _SeekBar(
+      key: ValueKey(player.currentTrack?.id),
+      position: player.position,
+      buffered: player.buffered,
+      duration: player.duration,
+      formatDuration: _fmtDuration,
+      onSeek: player.seek,
+    ),
+  );
+
+  Future<void> _showNowPlaying(BuildContext context) {
+    return showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        top: false,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([player, library]),
+          builder: (context, _) {
+            final k = context.kiki;
+            final track = player.currentTrack;
+            if (track == null) {
+              return const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Aucun titre en cours'),
+              );
+            }
+            final liked = library.isLiked(track.id);
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Eyebrow('Lecture en cours', color: k.accent),
+                      ),
+                      IconButton(
+                        tooltip: 'Réduire',
+                        icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ArtworkImage(
+                    url: track.thumbnailUrl,
+                    size: (MediaQuery.sizeOf(context).shortestSide * 0.7).clamp(
+                      120,
+                      320,
+                    ),
+                    shadow: true,
+                  ),
+                  const SizedBox(height: 24),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              track.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            Text(
+                              track.artistText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: k.textSoft),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: liked
+                            ? 'Retirer des favoris'
+                            : 'Ajouter aux favoris',
+                        onPressed: () => library.toggleLike(track),
+                        icon: Icon(
+                          liked
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          color: k.accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _seekBar(),
+                  const SizedBox(height: 12),
+                  FittedBox(fit: BoxFit.scaleDown, child: _controls(k)),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _buildCompactBar(BuildContext context, KikiPalette k) {
     final theme = Theme.of(context);
     final currentTrack = player.currentTrack;
     final totalMs = player.duration.inMilliseconds;
-    final progress = totalMs > 0
-        ? (player.position.inMilliseconds / totalMs).clamp(0.0, 1.0)
-        : 0.0;
-
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
       child: Material(
@@ -409,7 +482,9 @@ class PlayerBar extends StatelessWidget {
         elevation: 10,
         shadowColor: Colors.black.withValues(alpha: 0.5),
         child: InkWell(
-          onTap: onToggleQueue,
+          onTap: currentTrack == null
+              ? onToggleQueue
+              : () => _showNowPlaying(context),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -475,11 +550,16 @@ class PlayerBar extends StatelessWidget {
                   ],
                 ),
               ),
-              LinearProgressIndicator(
-                value: currentTrack == null ? 0 : progress,
-                minHeight: 3,
-                color: k.gold,
-                backgroundColor: k.text.withValues(alpha: 0.1),
+              ValueListenableBuilder<Duration>(
+                valueListenable: player.positionNotifier,
+                builder: (_, position, _) => LinearProgressIndicator(
+                  value: currentTrack == null || totalMs <= 0
+                      ? 0
+                      : (position.inMilliseconds / totalMs).clamp(0.0, 1.0),
+                  minHeight: 3,
+                  color: k.gold,
+                  backgroundColor: k.text.withValues(alpha: 0.1),
+                ),
               ),
             ],
           ),
@@ -501,16 +581,25 @@ class PlayerBar extends StatelessWidget {
   }
 }
 
-/// Lien artiste souligné au survol.
+/// Lien artiste souligné au survol lorsqu'un profil artiste est disponible.
 class _ArtistLink extends StatelessWidget {
   const _ArtistLink({required this.text, required this.onTap});
 
   final String text;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final k = context.kiki;
+    if (onTap == null) {
+      return Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: k.textSoft),
+      );
+    }
     return Hoverable(
       cursor: SystemMouseCursors.click,
       builder: (context, hovered) => GestureDetector(
@@ -526,6 +615,96 @@ class _ArtistLink extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _SeekBar extends StatefulWidget {
+  const _SeekBar({
+    super.key,
+    required this.buffered,
+    required this.position,
+    required this.duration,
+    required this.formatDuration,
+    required this.onSeek,
+  });
+
+  final Duration buffered;
+  final Duration position;
+  final Duration duration;
+  final String Function(Duration) formatDuration;
+  final ValueChanged<Duration> onSeek;
+
+  @override
+  State<_SeekBar> createState() => _SeekBarState();
+}
+
+class _SeekBarState extends State<_SeekBar> {
+  double? _dragFraction;
+
+  @override
+  void didUpdateWidget(covariant _SeekBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.duration <= Duration.zero && _dragFraction != null) {
+      _dragFraction = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final k = context.kiki;
+    final totalMs = widget.duration.inMilliseconds;
+    final posMs = widget.position.inMilliseconds.clamp(
+      0,
+      totalMs > 0 ? totalMs : 1,
+    );
+    final fraction = _dragFraction ?? (totalMs > 0 ? posMs / totalMs : 0.0);
+    final displayedPosition = _dragFraction != null && totalMs > 0
+        ? Duration(milliseconds: (_dragFraction! * totalMs).round())
+        : widget.position;
+
+    return Row(
+      children: [
+        SizedBox(
+          width: 44,
+          child: Text(
+            widget.formatDuration(displayedPosition),
+            textAlign: TextAlign.right,
+            style: KikiText.mono(color: k.textSoft, size: 11),
+          ),
+        ),
+        Expanded(
+          child: _RevealSlider(
+            semanticFormatterCallback: (v) =>
+                'Position : ${widget.formatDuration(Duration(milliseconds: (v * totalMs).round()))}',
+            value: fraction,
+            secondary: totalMs > 0
+                ? (widget.buffered.inMilliseconds / totalMs).clamp(0.0, 1.0)
+                : null,
+            onChangeStart: totalMs > 0
+                ? (v) => setState(() => _dragFraction = v)
+                : null,
+            onChanged: totalMs > 0
+                ? (v) => setState(() => _dragFraction = v)
+                : null,
+            onChangeEnd: totalMs > 0
+                ? (v) {
+                    setState(() => _dragFraction = null);
+                    widget.onSeek(
+                      Duration(milliseconds: (v * totalMs).round()),
+                    );
+                  }
+                : null,
+          ),
+        ),
+        SizedBox(
+          width: 44,
+          child: Text(
+            widget.formatDuration(widget.duration),
+            style: KikiText.mono(color: k.textSoft, size: 11),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -585,10 +764,16 @@ class _RevealSlider extends StatelessWidget {
     required this.value,
     required this.onChanged,
     required this.semanticFormatterCallback,
+    this.secondary,
+    this.onChangeStart,
+    this.onChangeEnd,
   });
 
   final double value;
+  final double? secondary;
   final ValueChanged<double>? onChanged;
+  final ValueChanged<double>? onChangeStart;
+  final ValueChanged<double>? onChangeEnd;
   final String Function(double) semanticFormatterCallback;
 
   @override
@@ -609,8 +794,11 @@ class _RevealSlider extends StatelessWidget {
           ),
         ),
         child: Slider(
+          secondaryTrackValue: secondary,
           value: value.clamp(0.0, 1.0),
+          onChangeStart: onChangeStart,
           onChanged: onChanged,
+          onChangeEnd: onChangeEnd,
           semanticFormatterCallback: semanticFormatterCallback,
         ),
       ),

@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 
 class InnerTubeClientProfile {
@@ -75,8 +76,7 @@ class InnerTubeProfiles {
     clientName: 'WEB_REMIX',
     clientVersion: '1.20261116.01.00',
     clientId: '67',
-    userAgent:
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     baseHost: 'https://music.youtube.com',
     platform: 'DESKTOP',
     origin: 'https://music.youtube.com',
@@ -87,8 +87,7 @@ class InnerTubeProfiles {
     clientName: 'VISIONOS',
     clientVersion: '1.02',
     clientId: '101',
-    userAgent:
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
     baseHost: 'https://www.youtube.com',
     deviceMake: 'Apple',
     deviceModel: 'RealityDevice17,1',
@@ -100,8 +99,7 @@ class InnerTubeProfiles {
     clientName: 'ANDROID_VR',
     clientVersion: '1.65.10',
     clientId: '28',
-    userAgent:
-        'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
+    userAgent: 'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
     baseHost: 'https://www.youtube.com',
     deviceMake: 'Oculus',
     deviceModel: 'Quest 3',
@@ -114,24 +112,12 @@ class InnerTubeProfiles {
     clientName: 'IOS',
     clientVersion: '20.11.6',
     clientId: '5',
-    userAgent:
-        'com.google.ios.youtube/20.11.6 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)',
+    userAgent: 'com.google.ios.youtube/20.11.6 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)',
     baseHost: 'https://www.youtube.com',
     deviceMake: 'Apple',
     deviceModel: 'iPhone16,2',
     osName: 'iOS',
     osVersion: '18.3.1.22D72',
-  );
-
-  static const tvEmbedded = InnerTubeClientProfile(
-    clientName: 'TVHTML5_SIMPLY_EMBEDDED_PLAYER',
-    clientVersion: '2.0',
-    clientId: '85',
-    userAgent:
-        'Mozilla/5.0 (PlayStation; PlayStation 5/2.26) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0 Safari/605.1.15',
-    baseHost: 'https://www.youtube.com',
-    origin: 'https://www.youtube.com',
-    referer: 'https://www.youtube.com/',
   );
 }
 
@@ -142,17 +128,15 @@ class InnerTubeException implements Exception {
   final int? statusCode;
 
   @override
-  String toString() =>
-      statusCode != null ? 'InnerTubeException($statusCode): $message' : 'InnerTubeException: $message';
+  String toString() => statusCode != null
+      ? 'InnerTubeException($statusCode): $message'
+      : 'InnerTubeException: $message';
 }
 
 /// Clean-room InnerTube v1 HTTP transport for KikiZik.
 class InnerTubeClient {
-  InnerTubeClient({
-    http.Client? httpClient,
-    this.hl = 'fr',
-    this.gl = 'FR',
-  }) : _http = httpClient ?? http.Client();
+  InnerTubeClient({http.Client? httpClient, this.hl = 'fr', this.gl = 'FR'})
+    : _http = httpClient ?? http.Client();
 
   final http.Client _http;
   final String hl;
@@ -207,33 +191,36 @@ class InnerTubeClient {
     bool attachVisitorData = true,
     Map<String, dynamic>? extraContext,
   }) async {
-    final uri = Uri.parse('${profile.baseHost}/youtubei/v1/$endpoint?prettyPrint=false');
+    final uri = Uri.parse(
+      '${profile.baseHost}/youtubei/v1/$endpoint?prettyPrint=false',
+    );
 
+    final visitor = attachVisitorData ? _visitorData : null;
     final contextMap = <String, dynamic>{
       'client': profile.buildClientContext(
         hl: hl,
         gl: gl,
-        visitorData: attachVisitorData ? _visitorData : null,
+        visitorData: visitor,
       ),
       ...?extraContext,
     };
 
-    final payload = <String, dynamic>{
-      'context': contextMap,
-      ...body,
-    };
+    final payload = <String, dynamic>{'context': contextMap, ...body};
 
     final response = await _http
         .post(
           uri,
-          headers: profile.buildHeaders(
-            visitorData: attachVisitorData ? _visitorData : null,
-          ),
+          headers: profile.buildHeaders(visitorData: visitor),
           body: jsonEncode(payload),
         )
         .timeout(const Duration(seconds: 15));
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      if ((response.statusCode == 403 || response.statusCode == 429) &&
+          visitor != null &&
+          _visitorData == visitor) {
+        _visitorData = null;
+      }
       throw InnerTubeException(
         'Echec de requete InnerTube sur $endpoint',
         statusCode: response.statusCode,

@@ -111,18 +111,15 @@ class _KikiZikShellState extends State<KikiZikShell> {
     setState(() => _queueOpen = !_queueOpen);
   }
 
-  bool _isEditingText() {
-    if (_searchFocusNode.hasFocus) return true;
-    final ctx = FocusManager.instance.primaryFocus?.context;
-    if (ctx == null) return false;
-    if (ctx.widget is EditableText) return true;
-    if (ctx.findAncestorWidgetOfExactType<EditableText>() != null) return true;
-    if (ctx.findAncestorWidgetOfExactType<TextField>() != null) return true;
-    return false;
-  }
-
   KeyEventResult _handleGlobalKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent || ModalRoute.of(context)?.isCurrent != true) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape &&
+        _detailStack.isNotEmpty) {
+      _popDetail();
+      return KeyEventResult.handled;
+    }
 
     final isMetaOrCtrl =
         HardwareKeyboard.instance.isMetaPressed ||
@@ -133,7 +130,12 @@ class _KikiZikShellState extends State<KikiZikShell> {
       return KeyEventResult.handled;
     }
 
-    if (_isEditingText()) return KeyEventResult.ignored;
+    // Leave keys to the focused control (text field, slider, button, etc.).
+    if (!node.hasPrimaryFocus ||
+        isMetaOrCtrl ||
+        HardwareKeyboard.instance.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
 
     if (event.logicalKey == LogicalKeyboardKey.space) {
       widget.player.togglePlayPause();
@@ -156,107 +158,115 @@ class _KikiZikShellState extends State<KikiZikShell> {
     final isCompact = width < 760 || MediaQuery.sizeOf(context).height < 430;
     final inlineQueue = width >= 1120;
 
-    return Focus(
-      autofocus: true,
-      onKeyEvent: _handleGlobalKey,
-      child: ListenableBuilder(
-        listenable: Listenable.merge([widget.player, widget.library]),
-        builder: (context, _) {
-          final k = context.kiki;
-          return Scaffold(
-            backgroundColor: k.background,
-            body: KikiBackdrop(
-              child: SafeArea(
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          if (!isCompact) _buildSidebar(context),
-                          Expanded(
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 280),
-                              switchInCurve: Curves.easeOutCubic,
-                              switchOutCurve: Curves.easeInCubic,
-                              transitionBuilder: (child, animation) =>
-                                  FadeTransition(
-                                    opacity: animation,
-                                    child: SlideTransition(
-                                      position: Tween<Offset>(
-                                        begin: const Offset(0, 0.015),
-                                        end: Offset.zero,
-                                      ).animate(animation),
-                                      child: child,
-                                    ),
+    final k = context.kiki;
+    return PopScope<Object?>(
+      canPop: _detailStack.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _popDetail();
+      },
+      child: Focus(
+        autofocus: true,
+        onKeyEvent: _handleGlobalKey,
+        child: Scaffold(
+          backgroundColor: k.background,
+          body: KikiBackdrop(
+            child: SafeArea(
+              child: Column(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        if (!isCompact)
+                          ListenableBuilder(
+                            listenable: widget.library,
+                            builder: (context, _) => _buildSidebar(context),
+                          ),
+                        Expanded(
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 280),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            transitionBuilder: (child, animation) =>
+                                FadeTransition(
+                                  opacity: animation,
+                                  child: SlideTransition(
+                                    position: Tween<Offset>(
+                                      begin: const Offset(0, 0.015),
+                                      end: Offset.zero,
+                                    ).animate(animation),
+                                    child: child,
                                   ),
-                              child: KeyedSubtree(
-                                key: ValueKey(
-                                  _detailStack.isEmpty
-                                      ? 'tabs'
-                                      : 'detail-${_detailStack.length}-${identityHashCode(_detailStack.last)}',
                                 ),
-                                child: _buildMainView(),
+                            child: KeyedSubtree(
+                              key: ValueKey(
+                                _detailStack.isEmpty
+                                    ? 'tabs'
+                                    : 'detail-${_detailStack.length}-${identityHashCode(_detailStack.last)}',
                               ),
+                              child: _buildMainView(),
                             ),
                           ),
-                          if (inlineQueue && _queueOpen)
-                            QueuePanel(
+                        ),
+                        if (inlineQueue && _queueOpen)
+                          ListenableBuilder(
+                            listenable: widget.player,
+                            builder: (context, _) => QueuePanel(
                               player: widget.player,
                               onClose: () => setState(() => _queueOpen = false),
                             ),
-                        ],
-                      ),
-                    ),
-                    PlayerBar(
-                      player: widget.player,
-                      library: widget.library,
-                      isQueueOpen: inlineQueue && _queueOpen,
-                      onToggleQueue: () => _toggleQueue(!inlineQueue),
-                      onOpenArtist: _openArtist,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            bottomNavigationBar: isCompact
-                ? DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border(top: BorderSide(color: k.line)),
-                    ),
-                    child: NavigationBar(
-                      selectedIndex: _tabIndex,
-                      onDestinationSelected: _selectTab,
-                      destinations: const [
-                        NavigationDestination(
-                          icon: Icon(Icons.home_outlined),
-                          selectedIcon: Icon(Icons.home_rounded),
-                          label: 'Accueil',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(Icons.search_rounded),
-                          label: 'Recherche',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(Icons.library_music_outlined),
-                          selectedIcon: Icon(Icons.library_music_rounded),
-                          label: 'Biblio',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(Icons.bar_chart_outlined),
-                          selectedIcon: Icon(Icons.bar_chart_rounded),
-                          label: 'Stats',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(Icons.tune_outlined),
-                          selectedIcon: Icon(Icons.tune_rounded),
-                          label: 'Réglages',
-                        ),
+                          ),
                       ],
                     ),
-                  )
-                : null,
-          );
-        },
+                  ),
+                  PlayerBar(
+                    player: widget.player,
+                    library: widget.library,
+                    isQueueOpen: inlineQueue && _queueOpen,
+                    onToggleQueue: () => _toggleQueue(!inlineQueue),
+                    onOpenArtist: _openArtist,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          bottomNavigationBar: isCompact
+              ? DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: k.line)),
+                  ),
+                  child: NavigationBar(
+                    selectedIndex: _tabIndex,
+                    onDestinationSelected: _selectTab,
+                    destinations: const [
+                      NavigationDestination(
+                        icon: Icon(Icons.home_outlined),
+                        selectedIcon: Icon(Icons.home_rounded),
+                        label: 'Accueil',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.search_rounded),
+                        label: 'Recherche',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.library_music_outlined),
+                        selectedIcon: Icon(Icons.library_music_rounded),
+                        label: 'Biblio',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.bar_chart_outlined),
+                        selectedIcon: Icon(Icons.bar_chart_rounded),
+                        label: 'Stats',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.tune_outlined),
+                        selectedIcon: Icon(Icons.tune_rounded),
+                        label: 'Réglages',
+                      ),
+                    ],
+                  ),
+                )
+              : null,
+        ),
       ),
     );
   }
@@ -483,12 +493,24 @@ class _KikiZikShellState extends State<KikiZikShell> {
     );
   }
 
+  Widget _screen(Widget Function() build, {int? tab, bool playback = true}) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        if (tab == null || tab == _tabIndex) ...[
+          widget.library,
+          if (playback) widget.player,
+        ],
+      ]),
+      builder: (_, _) => build(),
+    );
+  }
+
   Widget _buildMainView() {
     if (_detailStack.isNotEmpty) {
       final top = _detailStack.last;
       return switch (top) {
-        _CollectionRoute(:final browseId, :final localPlaylistId) =>
-          CollectionDetailScreen(
+        _CollectionRoute(:final browseId, :final localPlaylistId) => _screen(
+          () => CollectionDetailScreen(
             ytMusic: widget.ytMusic,
             player: widget.player,
             library: widget.library,
@@ -498,14 +520,17 @@ class _KikiZikShellState extends State<KikiZikShell> {
             onOpenArtist: _openArtist,
             onOpenCollection: _openCollection,
           ),
-        _ArtistRoute(:final browseId) => ArtistDetailScreen(
-          browseId: browseId,
-          ytMusic: widget.ytMusic,
-          player: widget.player,
-          library: widget.library,
-          onBack: _popDetail,
-          onOpenCollection: _openCollection,
-          onOpenArtist: _openArtist,
+        ),
+        _ArtistRoute(:final browseId) => _screen(
+          () => ArtistDetailScreen(
+            browseId: browseId,
+            ytMusic: widget.ytMusic,
+            player: widget.player,
+            library: widget.library,
+            onBack: _popDetail,
+            onOpenCollection: _openCollection,
+            onOpenArtist: _openArtist,
+          ),
         ),
       };
     }
@@ -513,34 +538,47 @@ class _KikiZikShellState extends State<KikiZikShell> {
     return IndexedStack(
       index: _tabIndex,
       children: [
-        HomeScreen(
-          ytMusic: widget.ytMusic,
-          player: widget.player,
-          library: widget.library,
-          onOpenCollection: _openCollection,
-          onOpenArtist: _openArtist,
-          onJumpToSearch: () => _selectTab(1),
+        _screen(
+          () => HomeScreen(
+            ytMusic: widget.ytMusic,
+            player: widget.player,
+            library: widget.library,
+            onOpenCollection: _openCollection,
+            onOpenArtist: _openArtist,
+            onJumpToSearch: () => _selectTab(1),
+          ),
+          tab: 0,
         ),
-        SearchScreen(
-          ytMusic: widget.ytMusic,
-          player: widget.player,
-          library: widget.library,
-          focusNode: _searchFocusNode,
-          onOpenCollection: _openCollection,
-          onOpenArtist: _openArtist,
+        _screen(
+          () => SearchScreen(
+            ytMusic: widget.ytMusic,
+            player: widget.player,
+            library: widget.library,
+            focusNode: _searchFocusNode,
+            onOpenCollection: _openCollection,
+            onOpenArtist: _openArtist,
+          ),
+          tab: 1,
         ),
-        LibraryScreen(
-          library: widget.library,
-          player: widget.player,
-          onOpenLocalPlaylist: _openLocalPlaylist,
-          onOpenArtist: _openArtist,
-          onOpenCollection: _openCollection,
+        _screen(
+          () => LibraryScreen(
+            library: widget.library,
+            player: widget.player,
+            onOpenLocalPlaylist: _openLocalPlaylist,
+            onOpenArtist: _openArtist,
+            onOpenCollection: _openCollection,
+          ),
+          tab: 2,
         ),
         StatisticsScreen(
           history: widget.library.listeningHistory,
           onPlay: widget.player.playTrack,
         ),
-        SettingsScreen(library: widget.library),
+        _screen(
+          () => SettingsScreen(library: widget.library),
+          tab: 4,
+          playback: false,
+        ),
       ],
     );
   }

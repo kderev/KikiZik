@@ -10,20 +10,21 @@ void main() {
       expect(YtMusicParsers.parseDurationSeconds('invalid'), isNull);
     });
 
-    test('upgradeArtworkUrl upgrades googleusercontent thumbnails to 544px', () {
-      const raw =
-          'https://lh3.googleusercontent.com/abc123=w60-h60-l90-rj';
-      expect(
-        YtMusicParsers.upgradeArtworkUrl(raw),
-        'https://lh3.googleusercontent.com/abc123=w544-h544-l90-rj',
-      );
-      const yt3 =
-          'https://yt3.googleusercontent.com/xyz789=w60-h60-l90-rj';
-      expect(
-        YtMusicParsers.upgradeArtworkUrl(yt3),
-        'https://yt3.googleusercontent.com/xyz789=w544-h544-l90-rj',
-      );
-    });
+    test(
+      'upgradeArtworkUrl upgrades googleusercontent thumbnails to 544px',
+      () {
+        const raw = 'https://lh3.googleusercontent.com/abc123=w60-h60-l90-rj';
+        expect(
+          YtMusicParsers.upgradeArtworkUrl(raw),
+          'https://lh3.googleusercontent.com/abc123=w544-h544-l90-rj',
+        );
+        const yt3 = 'https://yt3.googleusercontent.com/xyz789=w60-h60-l90-rj';
+        expect(
+          YtMusicParsers.upgradeArtworkUrl(yt3),
+          'https://yt3.googleusercontent.com/xyz789=w544-h544-l90-rj',
+        );
+      },
+    );
 
     test('parseSearchResults unwraps itemSectionRenderer entries', () {
       final sample = <String, dynamic>{
@@ -40,14 +41,15 @@ void main() {
                             'contents': [
                               {
                                 'musicResponsiveListItemRenderer': {
-                                  'playlistItemData': {'videoId': 'abcDEF12345'},
+                                  'playlistItemData': {
+                                    'videoId': 'abcDEF12345',
+                                  },
                                   'thumbnail': {
                                     'musicThumbnailRenderer': {
                                       'thumbnail': {
                                         'thumbnails': [
                                           {
-                                            'url':
-                                                'https://lh3.googleusercontent.com/img=w60-h60-l90-rj',
+                                            'url': 'https://lh3.googleusercontent.com/img=w60-h60-l90-rj',
                                           },
                                         ],
                                       },
@@ -55,31 +57,33 @@ void main() {
                                   },
                                   'flexColumns': [
                                     {
-                                      'musicResponsiveListItemFlexColumnRenderer': {
-                                        'text': {
-                                          'runs': [
-                                            {'text': 'Test Song'},
-                                          ],
-                                        },
-                                      },
+                                      'musicResponsiveListItemFlexColumnRenderer':
+                                          {
+                                            'text': {
+                                              'runs': [
+                                                {'text': 'Test Song'},
+                                              ],
+                                            },
+                                          },
                                     },
                                     {
-                                      'musicResponsiveListItemFlexColumnRenderer': {
-                                        'text': {
-                                          'runs': [
-                                            {
-                                              'text': 'Test Artist',
-                                              'navigationEndpoint': {
-                                                'browseEndpoint': {
-                                                  'browseId': 'UC123456',
+                                      'musicResponsiveListItemFlexColumnRenderer':
+                                          {
+                                            'text': {
+                                              'runs': [
+                                                {
+                                                  'text': 'Test Artist',
+                                                  'navigationEndpoint': {
+                                                    'browseEndpoint': {
+                                                      'browseId': 'UC123456',
+                                                    },
+                                                  },
                                                 },
-                                              },
+                                                {'text': ' • '},
+                                                {'text': '4:12'},
+                                              ],
                                             },
-                                            {'text': ' • '},
-                                            {'text': '4:12'},
-                                          ],
-                                        },
-                                      },
+                                          },
                                     },
                                   ],
                                 },
@@ -103,6 +107,46 @@ void main() {
       expect(parsed.tracks.first.title, 'Test Song');
       expect(parsed.tracks.first.artistText, 'Test Artist');
       expect(parsed.tracks.first.durationSeconds, 252);
+    });
+
+    test('parseRadioQueue falls back cleanly when byline is empty', () {
+      final sample = <String, dynamic>{
+        'contents': {
+          'singleColumnMusicWatchNextResultsRenderer': {
+            'tabbedRenderer': {
+              'watchNextTabbedResultsRenderer': {
+                'tabs': [
+                  {
+                    'tabRenderer': {
+                      'content': {
+                        'musicQueueRenderer': {
+                          'content': {
+                            'playlistPanelRenderer': {
+                              'contents': [
+                                {
+                                  'playlistPanelVideoRenderer': {
+                                    'videoId': 'vid123',
+                                    'title': {'simpleText': 'Mystery Track'},
+                                  },
+                                },
+                              ],
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      };
+
+      final radio = YtMusicParsers.parseRadioQueue(sample);
+      expect(radio, hasLength(1));
+      expect(radio.first.artists, isEmpty);
+      expect(radio.first.artistText, 'Artiste inconnu');
     });
   });
 

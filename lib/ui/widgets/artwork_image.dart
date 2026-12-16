@@ -43,12 +43,17 @@ class ArtworkImage extends StatelessWidget {
       ),
     );
 
+    final pixels = size.isFinite && size > 0
+        ? (size * MediaQuery.devicePixelRatioOf(context)).ceil()
+        : null;
     final image = (url == null || url!.isEmpty)
         ? placeholder
         : Image.network(
             url!,
             width: size,
             height: size,
+            cacheWidth: pixels,
+            cacheHeight: pixels,
             fit: BoxFit.cover,
             excludeFromSemantics: true,
             errorBuilder: (_, _, _) => placeholder,

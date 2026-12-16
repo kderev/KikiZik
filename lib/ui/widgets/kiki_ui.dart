@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' show PointMode;
 
 import 'package:material_ui/material_ui.dart';
@@ -139,37 +140,54 @@ class ScreenHeader extends StatelessWidget {
     final k = context.kiki;
     final width = MediaQuery.sizeOf(context).width;
     final titleSize = width < 600 ? 44.0 : 60.0;
-    return Padding(
-      padding: padding,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Eyebrow(eyebrow),
-                const SizedBox(height: 10),
-                Text(
-                  title.toUpperCase(),
-                  style: KikiText.display(titleSize, color: k.text),
-                ),
-                if (tagline != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    tagline!,
-                    style: KikiText.serif(
-                      width < 600 ? 19 : 23,
-                      color: k.isDark ? KikiZikColors.goldPale : k.textSoft,
-                    ),
-                  ),
-                ],
-              ],
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Eyebrow(eyebrow),
+        const SizedBox(height: 10),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            title.toUpperCase(),
+            style: KikiText.display(titleSize, color: k.text),
+          ),
+        ),
+        if (tagline != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            tagline!,
+            style: KikiText.serif(
+              width < 600 ? 19 : 23,
+              color: k.isDark ? KikiZikColors.goldPale : k.textSoft,
             ),
           ),
-          if (actions.isNotEmpty)
-            Row(mainAxisSize: MainAxisSize.min, children: actions),
         ],
+      ],
+    );
+    return Padding(
+      padding: padding,
+      child: LayoutBuilder(
+        builder: (_, constraints) {
+          if (actions.isEmpty) return heading;
+          if (constraints.maxWidth < 620) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                heading,
+                const SizedBox(height: 12),
+                Wrap(spacing: 8, runSpacing: 8, children: actions),
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(child: heading),
+              ...actions,
+            ],
+          );
+        },
       ),
     );
   }
@@ -366,34 +384,34 @@ class _GrainPainter extends CustomPainter {
   final Color color;
   final double opacity;
 
+  static const _tileSize = 256.0;
+  static final _grain = _createGrain();
+
+  static Float32List _createGrain() {
+    final random = math.Random(7);
+    return Float32List.fromList(
+      List.generate(1872, (_) => random.nextDouble() * _tileSize),
+    );
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final rnd = math.Random(7);
-    final count = math.min(26000, (size.width * size.height / 70).round());
-    final light = <Offset>[];
-    final dark = <Offset>[];
-    for (var i = 0; i < count; i++) {
-      final o = Offset(
-        rnd.nextDouble() * size.width,
-        rnd.nextDouble() * size.height,
-      );
-      (i.isEven ? light : dark).add(o);
+    final paint = Paint()
+      ..color = color.withValues(alpha: opacity * 0.78)
+      ..strokeWidth = 1;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    for (double y = 0; y < size.height; y += _tileSize) {
+      canvas.save();
+      for (double x = 0; x < size.width; x += _tileSize) {
+        canvas.drawRawPoints(PointMode.points, _grain, paint);
+        canvas.translate(_tileSize, 0);
+      }
+      canvas.restore();
+      canvas.translate(0, _tileSize);
     }
-    canvas.drawPoints(
-      PointMode.points,
-      light,
-      Paint()
-        ..color = color.withValues(alpha: opacity)
-        ..strokeWidth = 1.1,
-    );
-    canvas.drawPoints(
-      PointMode.points,
-      dark,
-      Paint()
-        ..color = color.withValues(alpha: opacity * 0.55)
-        ..strokeWidth = 1.6,
-    );
+    canvas.restore();
   }
 
   @override
@@ -561,9 +579,7 @@ class KeyCap extends StatelessWidget {
       decoration: BoxDecoration(
         color: k.elevated,
         borderRadius: BorderRadius.circular(5),
-        boxShadow: [
-          BoxShadow(color: k.line, offset: const Offset(0, 1.5)),
-        ],
+        boxShadow: [BoxShadow(color: k.line, offset: const Offset(0, 1.5))],
       ),
       child: Text(label, style: KikiText.mono(color: k.textSoft, size: 10.5)),
     );
@@ -587,9 +603,10 @@ class ExplicitBadge extends StatelessWidget {
         ),
         child: Text(
           'E',
-          style: KikiText.mono(color: k.text, size: 9).copyWith(
-            fontWeight: FontWeight.w500,
-          ),
+          style: KikiText.mono(
+            color: k.text,
+            size: 9,
+          ).copyWith(fontWeight: FontWeight.w500),
         ),
       ),
     );

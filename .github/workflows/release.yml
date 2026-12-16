@@ -187,6 +187,7 @@ jobs:
           Exec=/usr/bin/kikizik
           Icon=kikizik
           Terminal=false
+          StartupWMClass=com.kikizik.kikizik
           Categories=AudioVideo;Audio;Player;
           DESKTOP
           cat > "$staging/DEBIAN/control" <<CONTROL

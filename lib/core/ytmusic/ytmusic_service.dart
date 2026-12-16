@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:typed_data';
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
+
 import '../models/music_models.dart';
 import 'innertube_client.dart';
 import 'sabr_audio_proxy.dart';
@@ -53,10 +57,7 @@ class YtMusicService {
     final json = await _client.post(
       'search',
       profile: InnerTubeProfiles.webRemix,
-      body: <String, dynamic>{
-        'query': trimmed,
-        'params': ?params,
-      },
+      body: <String, dynamic>{'query': trimmed, 'params': ?params},
     );
     return YtMusicParsers.parseSearchResults(json);
   }
@@ -76,6 +77,34 @@ class YtMusicService {
       profile: InnerTubeProfiles.webRemix,
       body: <String, dynamic>{'browseId': normalizedId},
     );
+    // Bound pagination latency and preserve earlier pages if a continuation fails.
+    final elapsed = Stopwatch()..start();
+    final seen = <String>{};
+    for (final shelf in YtMusicParsers.collectionShelves(json)) {
+      var token = YtMusicParsers.continuation(shelf);
+      if (token == null) continue;
+      final items = YtMusicParsers.asMapList(shelf['contents']);
+      while (token != null && seen.length < 10 && seen.add(token)) {
+        final remaining = const Duration(seconds: 8) - elapsed.elapsed;
+        if (remaining <= Duration.zero) break;
+        try {
+          final page = await _client
+              .post(
+                'browse',
+                profile: InnerTubeProfiles.webRemix,
+                body: {'continuation': token},
+              )
+              .timeout(remaining);
+          final next = YtMusicParsers.continuationShelf(page);
+          if (next == null) break;
+          items.addAll(YtMusicParsers.asMapList(next['contents']));
+          token = YtMusicParsers.continuation(next);
+        } catch (_) {
+          break;
+        }
+      }
+      shelf['contents'] = items;
+    }
     return YtMusicParsers.parseCollectionDetail(normalizedId, json);
   }
 
@@ -104,7 +133,7 @@ class YtMusicService {
   }
 
   /// Resolves a playable full-track audio stream using a clean 3-tier chain:
-  /// 1. VISIONOS direct adaptive audio (Opus itag 251 / AAC itag 140) verified HTTP 200
+  /// 1. VISIONOS direct adaptive audio (Opus itag 251 / AAC itag 140) verified HTTP 200/206
   /// 2. VISIONOS clean-room SABR/UMP local loopback proxy (handles SABR-only / 403 tracks)
   /// 3. VISIONOS HLS manifest / ANDROID_VR / IOS fallbacks
   Future<AudioStreamInfo> resolveAudioStream(
@@ -116,11 +145,20 @@ class YtMusicService {
     if (!forceRefresh) {
       final cached = _streamCache[cacheKey];
       if (cached != null && !cached.isExpired) {
-        return cached;
+        final isSabr = cached.sourceClient.endsWith('_SABR');
+        if (!isSabr || _sabrProxy.hasStream(cached.url)) {
+          return cached;
+        }
+        _streamCache.remove(cacheKey);
       }
     }
 
-    await _client.ensureVisitorData();
+    final timer = Stopwatch()..start();
+    Duration remaining() {
+      final budget = const Duration(seconds: 30) - timer.elapsed;
+      if (budget <= Duration.zero) throw TimeoutException('Audio resolution');
+      return budget;
+    }
 
     final profiles = <InnerTubeClientProfile>[
       InnerTubeProfiles.visionOs,
@@ -130,20 +168,26 @@ class YtMusicService {
 
     final errors = <String>[];
     for (final profile in profiles) {
+      final budget = remaining();
       try {
-        final response = await _client.post(
-          'player',
-          profile: profile,
-          body: <String, dynamic>{
-            'videoId': videoId,
-            'contentCheckOk': true,
-            'racyCheckOk': true,
-          },
-        );
+        await _client.ensureVisitorData().timeout(budget);
+        final timeout = remaining();
+        final response = await _client
+            .post(
+              'player',
+              profile: profile,
+              body: <String, dynamic>{
+                'videoId': videoId,
+                'contentCheckOk': true,
+                'racyCheckOk': true,
+              },
+            )
+            .timeout(timeout);
 
-        final status =
-            YtMusicParsers.getPath(response, ['playabilityStatus', 'status'])
-                as String?;
+        final status = YtMusicParsers.getPath(response, [
+          'playabilityStatus',
+          'status',
+        ]) as String?;
         if (status != 'OK') {
           final reason =
               YtMusicParsers.getPath(response, ['playabilityStatus', 'reason'])
@@ -158,7 +202,8 @@ class YtMusicService {
           response,
           profile: profile,
           quality: quality,
-        );
+          remaining: remaining,
+        ).timeout(remaining());
         if (stream != null) {
           _cacheStream(cacheKey, stream);
           return stream;
@@ -178,9 +223,9 @@ class YtMusicService {
     Map<String, dynamic> playerJson, {
     required InnerTubeClientProfile profile,
     required AudioQualityPreference quality,
+    required Duration Function() remaining,
   }) async {
-    final streamingData =
-        playerJson['streamingData'] as Map<String, dynamic>?;
+    final streamingData = playerJson['streamingData'] as Map<String, dynamic>?;
     if (streamingData == null) return null;
 
     final expiresInSec =
@@ -202,16 +247,19 @@ class YtMusicService {
       return scoreB.compareTo(scoreA);
     });
 
-    // Tier 1: Direct audio URL verified playable (HTTP 200 on plain GET)
+    // Tier 1: Direct audio URL verified playable (HTTP 200 or 206)
     for (final chosen in audioFormats.take(2)) {
       final url = chosen['url'] as String?;
       if (url == null || url.isEmpty) continue;
       final headers = <String, String>{'User-Agent': profile.userAgent};
+      remaining();
       final playable = await _isDirectUrlPlayable(url, headers);
       if (playable) {
         final mime = (chosen['mimeType'] as String?) ?? 'audio/webm';
         final bitrate =
-            (chosen['averageBitrate'] as int?) ?? (chosen['bitrate'] as int?) ?? 0;
+            (chosen['averageBitrate'] as int?) ??
+            (chosen['bitrate'] as int?) ??
+            0;
         final itag = (chosen['itag'] as int?) ?? 0;
         final contentLength = int.tryParse('${chosen['contentLength'] ?? ''}');
         final durationMs = int.tryParse('${chosen['approxDurationMs'] ?? ''}');
@@ -230,20 +278,27 @@ class YtMusicService {
       }
     }
 
+    remaining();
     // Tier 2: Clean-room SABR/UMP streaming via local loopback proxy
     final sabrUrl = streamingData['serverAbrStreamingUrl'] as String?;
-    final ustreamerB64 =
-        YtMusicParsers.getPath(playerJson, [
-              'playerConfig',
-              'mediaCommonConfig',
-              'mediaUstreamerRequestConfig',
-              'videoPlaybackUstreamerConfig',
-            ])
-            as String?;
+    final ustreamerB64 = YtMusicParsers.getPath(playerJson, [
+      'playerConfig',
+      'mediaCommonConfig',
+      'mediaUstreamerRequestConfig',
+      'videoPlaybackUstreamerConfig',
+    ]) as String?;
+    Uint8List? config;
+    if (ustreamerB64 != null && ustreamerB64.isNotEmpty) {
+      try {
+        config = base64Url.decode(base64.normalize(ustreamerB64));
+      } on FormatException {
+        // A malformed SABR config must not prevent HLS fallback.
+      }
+    }
     if (sabrUrl != null &&
-        sabrUrl.isNotEmpty &&
-        ustreamerB64 != null &&
-        ustreamerB64.isNotEmpty &&
+        SabrAudioProxy.validatedUrl(sabrUrl) != null &&
+        config != null &&
+        config.isNotEmpty &&
         audioFormats.isNotEmpty) {
       final chosen = audioFormats.first;
       final itag = chosen['itag'] as int?;
@@ -251,13 +306,15 @@ class YtMusicService {
       if (itag != null && lmt != null) {
         final mime = (chosen['mimeType'] as String?) ?? 'audio/webm';
         final bitrate =
-            (chosen['averageBitrate'] as int?) ?? (chosen['bitrate'] as int?) ?? 0;
+            (chosen['averageBitrate'] as int?) ??
+            (chosen['bitrate'] as int?) ??
+            0;
         final contentLength = int.tryParse('${chosen['contentLength'] ?? ''}');
         final durationMs = int.tryParse('${chosen['approxDurationMs'] ?? ''}');
         final localUrl = await _sabrProxy.registerStream(
           SabrStreamDescriptor(
             serverAbrStreamingUrl: sabrUrl,
-            ustreamerConfig: base64Decode(ustreamerB64),
+            ustreamerConfig: config,
             itag: itag,
             lastModified: lmt,
             mimeType: mime,
@@ -307,13 +364,27 @@ class YtMusicService {
     Map<String, String> headers,
   ) async {
     try {
-      final req = http.Request('GET', Uri.parse(url))..headers.addAll(headers);
+      final abort = Completer<void>();
+      final req =
+          http.AbortableRequest(
+              'GET',
+              Uri.parse(url),
+              abortTrigger: abort.future,
+            )
+            ..headers.addAll(headers)
+            ..headers['Range'] = 'bytes=0-0';
       final resp = await _probeHttp
           .send(req)
-          .timeout(const Duration(seconds: 6));
+          .timeout(
+            const Duration(seconds: 6),
+            onTimeout: () {
+              abort.complete();
+              throw TimeoutException('Audio probe');
+            },
+          );
       final ok = resp.statusCode == 200 || resp.statusCode == 206;
       // Close immediately without downloading the body.
-      final sub = resp.stream.listen((_) {});
+      final sub = resp.stream.listen((_) {}, onError: (_) {});
       await sub.cancel();
       return ok;
     } catch (_) {
@@ -367,7 +438,7 @@ class YtMusicService {
   }
 
   void dispose() {
-    _sabrProxy.dispose();
+    unawaited(_sabrProxy.dispose());
     _probeHttp.close();
     _client.dispose();
   }

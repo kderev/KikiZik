@@ -27,12 +27,12 @@ Le code source de chaque version est disponible en ZIP et TAR.GZ dans [les fichi
 ## Sortie audio et statistiques
 
 - **Sortie audio** dans le lecteur. Sur macOS, choisissez **AirPlay** puis votre enceinte ou votre Apple TV dans **Son → Sortie**. Sur iOS, le lecteur présente le sélecteur AirPlay d’Apple. Les versions desktop proposent également les sorties audio reconnues par le moteur de lecture.
-- **Statistiques** dans la navigation. Consultez le temps écouté, l’activité, les classements et le journal détaillé. Les données restent sur l’appareil. Les écoutes datées et leur durée sont comptabilisées à partir de la version 1.1.
+- **Statistiques** dans la navigation. Consultez le temps écouté, l’activité, les classements et le journal détaillé. Les données restent sur l’appareil. Après cinq secondes de lecture, un titre rejoint les écoutes récentes et les statistiques. Vous pouvez les effacer dans **Réglages → Historique d’écoute**. Les écoutes datées et leur durée sont comptabilisées à partir de la version 1.1.
 
 ## Architecture (100% originale)
 
 - **`lib/core/ytmusic/`** — Moteur InnerTube v1 ecrit de zero en Dart :
-  - `innertube_client.dart` : transport HTTP, gestion dynamique du `visitorData` et profils clients (`WEB_REMIX`, `ANDROID_VR`, `IOS`, `TVHTML5_SIMPLY_EMBEDDED_PLAYER`).
+  - `innertube_client.dart` : transport HTTP, gestion dynamique du `visitorData` et profils clients (`WEB_REMIX`, `ANDROID_VR`, `IOS`, `VISIONOS`).
   - `ytmusic_parsers.dart` : parseurs defensifs pour l'accueil, la recherche (tous filtres + suggestions), les albums, playlists, artistes et files radio `/next`.
   - `ytmusic_service.dart` : resolution multi-clients des flux audio directs (Opus `itag 251`, AAC `itag 140`, HLS) avec mise en cache et renouvellement avant expiration.
 - **`lib/core/audio/`** — Controleur de lecture (`KikiZikPlayerController`) base sur `media_kit` (`libmpv`) : file d'attente, radio automatique en fin de file, aleatoire, repetition, volume et mute.
@@ -50,6 +50,19 @@ La révision du projet correspond à Flutter stable 3.50.1 (Dart 3.14). Depuis l
 | macOS | Xcode et les outils de compilation des plugins du projet | `flutter run -d macos` |
 
 Sous Linux, installer le paquet qui fournit la bibliothèque partagée libmpv (par exemple `libmpv2` sur Debian 13). Pour déplacer une compilation desktop, conserver le dossier `bundle` complet sous Linux ou le dossier de sortie complet sous Windows, y compris les bibliothèques et le dossier `data`.
+
+## Signature Android
+
+Pour distribuer une version Android, configurez le fichier local `android/key.properties` ou les variables d’environnement correspondantes. Les variables ont priorité.
+
+| Propriété | Variable |
+| --- | --- |
+| `storeFile` (chemin absolu ou relatif à `android/app`) | `ANDROID_KEYSTORE_PATH` |
+| `storePassword` | `ANDROID_KEYSTORE_PASSWORD` |
+| `keyAlias` | `ANDROID_KEY_ALIAS` |
+| `keyPassword` | `ANDROID_KEY_PASSWORD` |
+
+Conservez le magasin de clés et les mots de passe hors du dépôt. En développement local, si aucune configuration n’est fournie, une compilation release utilise la clé de débogage et émet un avertissement. Avec la variable `CI` définie ou une configuration incomplète, la compilation release exige les quatre valeurs.
 
 ## Tests & Verification
 

@@ -46,16 +46,8 @@ class _SearchScreenState extends State<SearchScreen> {
       query: 'jazz nocturne',
       icon: Icons.nightlight_round,
     ),
-    (
-      label: 'Synthwave',
-      query: 'synthwave',
-      icon: Icons.auto_awesome_rounded,
-    ),
-    (
-      label: 'French Touch',
-      query: 'french touch',
-      icon: Icons.album_rounded,
-    ),
+    (label: 'Synthwave', query: 'synthwave', icon: Icons.auto_awesome_rounded),
+    (label: 'French Touch', query: 'french touch', icon: Icons.album_rounded),
     (
       label: 'Lo-fi & Focus',
       query: 'lofi hip hop',
@@ -112,7 +104,11 @@ class _SearchScreenState extends State<SearchScreen> {
     _suggestDebounce = Timer(const Duration(milliseconds: 220), () async {
       try {
         final items = await widget.ytMusic.fetchSuggestions(trimmed);
-        if (!mounted || _controller.text.trim() != trimmed) return;
+        if (!mounted ||
+            !_showSuggestions ||
+            _controller.text.trim() != trimmed) {
+          return;
+        }
         setState(() => _suggestions = items);
       } catch (_) {
         // Ignore suggestion errors silently.
@@ -150,10 +146,10 @@ class _SearchScreenState extends State<SearchScreen> {
         _results = results;
         _searching = false;
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted || token != _searchToken) return;
       setState(() {
-        _error = 'Erreur lors de la recherche ($e)';
+        _error = 'Vérifie ta connexion, puis réessaie dans un instant.';
         _searching = false;
       });
     }
@@ -295,7 +291,12 @@ class _SearchScreenState extends State<SearchScreen> {
         description: _error,
         action: FilledButton.icon(
           icon: const Icon(Icons.refresh_rounded, size: 18),
-          onPressed: () => _submitSearch(_controller.text),
+          onPressed: () {
+            final query = _controller.text.trim().isNotEmpty
+                ? _controller.text
+                : _lastSubmittedQuery;
+            _submitSearch(query);
+          },
           label: const Text('Réessayer'),
         ),
       );
@@ -319,15 +320,18 @@ class _SearchScreenState extends State<SearchScreen> {
     }
 
     var sectionIndex = 0;
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 40),
-      children: [
+    return CustomScrollView(
+      slivers: [
         if (results.tracks.isNotEmpty) ...[
-          SectionHeader(index: ++sectionIndex, title: 'Titres'),
-          Padding(
+          SliverToBoxAdapter(
+            child: SectionHeader(index: ++sectionIndex, title: 'Titres'),
+          ),
+          SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Column(
-              children: results.tracks.map((track) {
+            sliver: SliverList.builder(
+              itemCount: results.tracks.length,
+              itemBuilder: (_, index) {
+                final track = results.tracks[index];
                 return TrackTile(
                   track: track,
                   library: widget.library,
@@ -339,59 +343,64 @@ class _SearchScreenState extends State<SearchScreen> {
                   onOpenArtist: widget.onOpenArtist,
                   onOpenAlbum: widget.onOpenCollection,
                 );
-              }).toList(),
+              },
             ),
           ),
         ],
-        if (results.artists.isNotEmpty) ...[
-          SectionHeader(index: ++sectionIndex, title: 'Artistes'),
-          MediaShelf(
-            itemCount: results.artists.length,
-            itemBuilder: (_, idx) {
-              final artist = results.artists[idx];
-              return MediaCard(
-                title: artist.name,
-                subtitle: artist.subtitle ?? 'Artiste',
-                thumbnailUrl: artist.thumbnailUrl,
-                isCircular: true,
-                fallbackIcon: Icons.person_rounded,
-                onTap: () => widget.onOpenArtist(artist.id),
-              );
-            },
-          ),
-        ],
-        if (results.albums.isNotEmpty) ...[
-          SectionHeader(index: ++sectionIndex, title: 'Albums'),
-          MediaShelf(
-            itemCount: results.albums.length,
-            itemBuilder: (_, idx) {
-              final album = results.albums[idx];
-              return MediaCard(
-                title: album.title,
-                subtitle: album.subtitle,
-                thumbnailUrl: album.thumbnailUrl,
-                fallbackIcon: Icons.album_rounded,
-                onTap: () => widget.onOpenCollection(album.id),
-              );
-            },
-          ),
-        ],
-        if (results.playlists.isNotEmpty) ...[
-          SectionHeader(index: ++sectionIndex, title: 'Playlists'),
-          MediaShelf(
-            itemCount: results.playlists.length,
-            itemBuilder: (_, idx) {
-              final playlist = results.playlists[idx];
-              return MediaCard(
-                title: playlist.title,
-                subtitle: playlist.author,
-                thumbnailUrl: playlist.thumbnailUrl,
-                fallbackIcon: Icons.queue_music_rounded,
-                onTap: () => widget.onOpenCollection(playlist.id),
-              );
-            },
-          ),
-        ],
+        SliverList.list(
+          children: [
+            if (results.artists.isNotEmpty) ...[
+              SectionHeader(index: ++sectionIndex, title: 'Artistes'),
+              MediaShelf(
+                itemCount: results.artists.length,
+                itemBuilder: (_, idx) {
+                  final artist = results.artists[idx];
+                  return MediaCard(
+                    title: artist.name,
+                    subtitle: artist.subtitle ?? 'Artiste',
+                    thumbnailUrl: artist.thumbnailUrl,
+                    isCircular: true,
+                    fallbackIcon: Icons.person_rounded,
+                    onTap: () => widget.onOpenArtist(artist.id),
+                  );
+                },
+              ),
+            ],
+            if (results.albums.isNotEmpty) ...[
+              SectionHeader(index: ++sectionIndex, title: 'Albums'),
+              MediaShelf(
+                itemCount: results.albums.length,
+                itemBuilder: (_, idx) {
+                  final album = results.albums[idx];
+                  return MediaCard(
+                    title: album.title,
+                    subtitle: album.subtitle,
+                    thumbnailUrl: album.thumbnailUrl,
+                    fallbackIcon: Icons.album_rounded,
+                    onTap: () => widget.onOpenCollection(album.id),
+                  );
+                },
+              ),
+            ],
+            if (results.playlists.isNotEmpty) ...[
+              SectionHeader(index: ++sectionIndex, title: 'Playlists'),
+              MediaShelf(
+                itemCount: results.playlists.length,
+                itemBuilder: (_, idx) {
+                  final playlist = results.playlists[idx];
+                  return MediaCard(
+                    title: playlist.title,
+                    subtitle: playlist.author,
+                    thumbnailUrl: playlist.thumbnailUrl,
+                    fallbackIcon: Icons.queue_music_rounded,
+                    onTap: () => widget.onOpenCollection(playlist.id),
+                  );
+                },
+              ),
+            ],
+            const SizedBox(height: 40),
+          ],
+        ),
       ],
     );
   }
@@ -482,9 +491,7 @@ class _MoodCard extends StatelessWidget {
             decoration: BoxDecoration(
               color: hovered ? k.elevated : k.surface,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: hovered ? k.lineStrong : k.line,
-              ),
+              border: Border.all(color: hovered ? k.lineStrong : k.line),
             ),
             child: Row(
               children: [

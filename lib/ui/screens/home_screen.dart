@@ -60,10 +60,10 @@ class _HomeScreenState extends State<HomeScreen> {
         _shelves = shelves;
         _loading = false;
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted || token != _loadToken) return;
       setState(() {
-        _error = 'Impossible de charger l\'accueil YouTube Music ($e)';
+        _error = 'Vérifie ta connexion, puis réessaie dans un instant.';
         _loading = false;
       });
     }
@@ -278,13 +278,19 @@ class _HomeHero extends StatelessWidget {
   ({String greeting, String tagline}) _momentOfDay() {
     final h = DateTime.now().hour;
     if (h < 5) {
-      return (greeting: 'Nuit blanche', tagline: 'Les meilleures séances sont tardives.');
+      return (
+        greeting: 'Nuit blanche',
+        tagline: 'Les meilleures séances sont tardives.',
+      );
     }
     if (h < 12) {
       return (greeting: 'Bonjour', tagline: 'Un café, et quelle bande-son ?');
     }
     if (h < 18) {
-      return (greeting: 'Bel après-midi', tagline: 'De quoi accompagner la lumière.');
+      return (
+        greeting: 'Bel après-midi',
+        tagline: 'De quoi accompagner la lumière.',
+      );
     }
     return (greeting: 'Bonsoir', tagline: 'Qu’est-ce qu’on écoute ce soir ?');
   }
@@ -300,7 +306,12 @@ class _HomeHero extends StatelessWidget {
     const heroText = KikiZikColors.cream;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(narrow ? 12 : 24, narrow ? 12 : 24, narrow ? 12 : 24, 4),
+      padding: EdgeInsets.fromLTRB(
+        narrow ? 12 : 24,
+        narrow ? 12 : 24,
+        narrow ? 12 : 24,
+        4,
+      ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(18),
         child: Container(
@@ -390,7 +401,10 @@ class _HomeHero extends StatelessWidget {
                     SizedBox(height: narrow ? 14 : 22),
                     Text(
                       moment.greeting.toUpperCase(),
-                      style: KikiText.display(narrow ? 62 : 104, color: heroText),
+                      style: KikiText.display(
+                        narrow ? 62 : 104,
+                        color: heroText,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     Text(

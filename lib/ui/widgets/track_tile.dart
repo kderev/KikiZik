@@ -363,7 +363,7 @@ class TrackTile extends StatelessWidget {
                             style: KikiText.mono(color: k.textSoft, size: 11),
                           ),
                           onTap: () async {
-                            await library.addTrackToPlaylist(
+                            final added = await library.addTrackToPlaylist(
                               playlist.id,
                               track,
                             );
@@ -371,7 +371,11 @@ class TrackTile extends StatelessWidget {
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text('Ajouté à « ${playlist.name} »'),
+                                  content: Text(
+                                    added
+                                        ? 'Ajouté à « ${playlist.name} »'
+                                        : 'Déjà dans « ${playlist.name} »',
+                                  ),
                                   duration: const Duration(seconds: 2),
                                 ),
                               );

@@ -71,6 +71,7 @@ class _AudioOutputDialogState extends State<_AudioOutputDialog> {
   String? _error;
 
   Future<void> _select(Future<void> Function() action, String error) async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;

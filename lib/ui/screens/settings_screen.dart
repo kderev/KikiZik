@@ -35,8 +35,7 @@ class SettingsScreen extends StatelessWidget {
                     context,
                     eyebrow: '01 / Lecture audio',
                     title: 'Qualité de streaming',
-                    subtitle:
-                        'La qualité haute privilégie le meilleur débit audio disponible (Opus / AAC).',
+                    subtitle: 'La qualité haute privilégie le meilleur débit audio disponible (Opus / AAC).',
                     child: SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: SegmentedButton<AudioQualityPreference>(
@@ -57,8 +56,7 @@ class SettingsScreen extends StatelessWidget {
                     context,
                     eyebrow: '02 / Apparence',
                     title: 'Ambiance visuelle',
-                    subtitle:
-                        'Choisis entre la salle obscure encre & or ou le papier crème lumineux.',
+                    subtitle: 'Choisis entre la salle obscure encre & or ou le papier crème lumineux.',
                     child: Row(
                       children: [
                         Expanded(
@@ -92,35 +90,56 @@ class SettingsScreen extends StatelessWidget {
                   const SizedBox(height: 18),
                   _sectionCard(
                     context,
-                    eyebrow: '03 / À propos',
+                    eyebrow: '03 / Confidentialité',
+                    title: 'Historique d’écoute',
+                    subtitle: 'Efface les écoutes récentes et les statistiques de cet appareil.',
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      label: const Text('Effacer l’historique'),
+                      onPressed: () async {
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('Effacer l’historique ?'),
+                            content: const Text(
+                              'Les écoutes récentes et les statistiques seront supprimées définitivement. Tes favoris et playlists seront conservés.',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: const Text('Annuler'),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: const Text('Effacer'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirmed == true) {
+                          final cleared = await library.clearListeningHistory();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  cleared ? 'Historique effacé' : 'La suppression de l’historique sur cet appareil a échoué.',
+                                ),
+                              ),
+                            );
+                          }
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  _sectionCard(
+                    context,
+                    eyebrow: '04 / À propos',
                     title: 'KikiZik',
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            const KikiBrand(size: 22),
-                            const SizedBox(width: 12),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: k.elevated,
-                                borderRadius: BorderRadius.circular(5),
-                                border: Border.all(color: k.line),
-                              ),
-                              child: Text(
-                                'v1.0.1',
-                                style: KikiText.mono(
-                                  color: k.accent,
-                                  size: 11,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                        const KikiBrand(size: 22),
                         const SizedBox(height: 12),
                         Text(
                           'Lecteur de musique cross-platform construit en Flutter. '

@@ -38,7 +38,7 @@ class KikiZikColors {
   static const paperLineStrong = Color(0xFFBDB39C);
   static const paperInk = Color(0xFF201F1A);
   static const paperInkSoft = Color(0xFF5B574B);
-  static const paperGold = Color(0xFF8A5F1F);
+  static const paperGold = Color(0xFF83591B);
 }
 
 /// Familles de polices embarquées (voir pubspec.yaml).

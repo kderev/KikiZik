@@ -2,6 +2,8 @@ import '../models/music_models.dart';
 
 /// Defensive JSON parsing utilities for YouTube Music InnerTube payloads.
 class YtMusicParsers {
+  static final _yearPattern = RegExp(r'^\d{4}$');
+  static final _durationPattern = RegExp(r'^(\d+):(\d{2})(?::(\d{2}))?$');
   static dynamic getPath(dynamic root, List<Object> path) {
     dynamic current = root;
     for (final segment in path) {
@@ -39,14 +41,24 @@ class YtMusicParsers {
     return '';
   }
 
-  static String? bestThumbnailUrl(dynamic thumbnailContainer, {int targetSize = 544}) {
-    final thumbnails =
-        asMapList(
-          getPath(thumbnailContainer, ['musicThumbnailRenderer', 'thumbnail', 'thumbnails']) ??
-              getPath(thumbnailContainer, ['croppedSquareThumbnailRenderer', 'thumbnail', 'thumbnails']) ??
-              getPath(thumbnailContainer, ['thumbnail', 'thumbnails']) ??
-              getPath(thumbnailContainer, ['thumbnails']),
-        );
+  static String? bestThumbnailUrl(
+    dynamic thumbnailContainer, {
+    int targetSize = 544,
+  }) {
+    final thumbnails = asMapList(
+      getPath(thumbnailContainer, [
+            'musicThumbnailRenderer',
+            'thumbnail',
+            'thumbnails',
+          ]) ??
+          getPath(thumbnailContainer, [
+            'croppedSquareThumbnailRenderer',
+            'thumbnail',
+            'thumbnails',
+          ]) ??
+          getPath(thumbnailContainer, ['thumbnail', 'thumbnails']) ??
+          getPath(thumbnailContainer, ['thumbnails']),
+    );
     if (thumbnails.isEmpty) return null;
     final rawUrl = thumbnails.last['url'] as String?;
     if (rawUrl == null || rawUrl.isEmpty) return null;
@@ -70,7 +82,7 @@ class YtMusicParsers {
   static int? parseDurationSeconds(String? text) {
     if (text == null) return null;
     final trimmed = text.trim();
-    final match = RegExp(r'^(\d+):(\d{2})(?::(\d{2}))?$').firstMatch(trimmed);
+    final match = _durationPattern.firstMatch(trimmed);
     if (match == null) return null;
     if (match.group(3) != null) {
       final h = int.tryParse(match.group(1)!) ?? 0;
@@ -86,9 +98,11 @@ class YtMusicParsers {
   static bool _isExplicit(Map<String, dynamic> renderer) {
     final badges = asMapList(renderer['badges']);
     for (final badge in badges) {
-      final iconType =
-          getPath(badge, ['musicInlineBadgeRenderer', 'icon', 'iconType'])
-              as String?;
+      final iconType = getPath(badge, [
+        'musicInlineBadgeRenderer',
+        'icon',
+        'iconType',
+      ]) as String?;
       if (iconType == 'MUSIC_EXPLICIT_BADGE') return true;
     }
     return false;
@@ -127,7 +141,10 @@ class YtMusicParsers {
         }
         if (items.isNotEmpty) {
           shelves.add(
-            HomeShelf(title: title.isEmpty ? 'Recommandations' : title, items: items),
+            HomeShelf(
+              title: title.isEmpty ? 'Recommandations' : title,
+              items: items,
+            ),
           );
         }
         continue;
@@ -269,14 +286,13 @@ class YtMusicParsers {
     final watchVideoId =
         getPath(onTap, ['watchEndpoint', 'videoId']) as String? ??
         getPath(cardShelf, [
-              'title',
-              'runs',
-              0,
-              'navigationEndpoint',
-              'watchEndpoint',
-              'videoId',
-            ])
-            as String?;
+          'title',
+          'runs',
+          0,
+          'navigationEndpoint',
+          'watchEndpoint',
+          'videoId',
+        ]) as String?;
 
     if (watchVideoId != null && watchVideoId.isNotEmpty) {
       final runs = asMapList(getPath(cardShelf, ['subtitle', 'runs']));
@@ -287,7 +303,11 @@ class YtMusicParsers {
           title: title,
           artists: extracted.artists.isNotEmpty
               ? extracted.artists
-              : [ArtistRef(name: subtitle.isNotEmpty ? subtitle : 'YouTube Music')],
+              : [
+                  ArtistRef(
+                    name: subtitle.isNotEmpty ? subtitle : 'YouTube Music',
+                  ),
+                ],
           album: extracted.album,
           durationSeconds: extracted.durationSeconds,
           thumbnailUrl: thumb,
@@ -298,21 +318,18 @@ class YtMusicParsers {
     final browseEndpoint =
         getPath(onTap, ['browseEndpoint']) as Map<String, dynamic>? ??
         getPath(cardShelf, [
-              'title',
-              'runs',
-              0,
-              'navigationEndpoint',
-              'browseEndpoint',
-            ])
-            as Map<String, dynamic>?;
+          'title',
+          'runs',
+          0,
+          'navigationEndpoint',
+          'browseEndpoint',
+        ]) as Map<String, dynamic>?;
     final browseId = browseEndpoint?['browseId'] as String?;
-    final pageType =
-        getPath(browseEndpoint, [
-              'browseEndpointContextSupportedConfigs',
-              'browseEndpointContextMusicConfig',
-              'pageType',
-            ])
-            as String?;
+    final pageType = getPath(browseEndpoint, [
+      'browseEndpointContextSupportedConfigs',
+      'browseEndpointContextMusicConfig',
+      'pageType',
+    ]) as String?;
 
     if (browseId == null || browseId.isEmpty) return null;
     if (pageType == 'MUSIC_PAGE_TYPE_ARTIST' || browseId.startsWith('UC')) {
@@ -387,7 +404,10 @@ class YtMusicParsers {
         'runs',
       ]),
     );
-    final title = titleRuns.map((r) => (r['text'] as String?) ?? '').join().trim();
+    final title = titleRuns
+        .map((r) => (r['text'] as String?) ?? '')
+        .join()
+        .trim();
     if (title.isEmpty) return null;
 
     final secondaryRuns = flexColumns.length > 1
@@ -425,15 +445,14 @@ class YtMusicParsers {
     final videoId =
         getPath(item, ['playlistItemData', 'videoId']) as String? ??
         getPath(item, [
-              'overlay',
-              'musicItemThumbnailOverlayRenderer',
-              'content',
-              'musicPlayButtonRenderer',
-              'playNavigationEndpoint',
-              'watchEndpoint',
-              'videoId',
-            ])
-            as String? ??
+          'overlay',
+          'musicItemThumbnailOverlayRenderer',
+          'content',
+          'musicPlayButtonRenderer',
+          'playNavigationEndpoint',
+          'watchEndpoint',
+          'videoId',
+        ]) as String? ??
         (titleRuns.isNotEmpty
             ? getPath(titleRuns[0], [
                 'navigationEndpoint',
@@ -444,8 +463,7 @@ class YtMusicParsers {
 
     if (videoId != null && videoId.isNotEmpty) {
       final meta = _extractMetadataFromRuns([...secondaryRuns, ...thirdRuns]);
-      final duration =
-          parseDurationSeconds(fixedText) ?? meta.durationSeconds;
+      final duration = parseDurationSeconds(fixedText) ?? meta.durationSeconds;
       final artists = meta.artists.isNotEmpty
           ? meta.artists
           : (fallbackArtists ?? const <ArtistRef>[]);
@@ -462,17 +480,16 @@ class YtMusicParsers {
       );
     }
 
-    final navEndpoint =
-        getPath(item, ['navigationEndpoint', 'browseEndpoint'])
-            as Map<String, dynamic>?;
+    final navEndpoint = getPath(item, [
+      'navigationEndpoint',
+      'browseEndpoint',
+    ]) as Map<String, dynamic>?;
     final browseId = navEndpoint?['browseId'] as String?;
-    final pageType =
-        getPath(navEndpoint, [
-              'browseEndpointContextSupportedConfigs',
-              'browseEndpointContextMusicConfig',
-              'pageType',
-            ])
-            as String?;
+    final pageType = getPath(navEndpoint, [
+      'browseEndpointContextSupportedConfigs',
+      'browseEndpointContextMusicConfig',
+      'pageType',
+    ]) as String?;
     final subtitle = secondaryRuns
         .map((r) => (r['text'] as String?) ?? '')
         .join()
@@ -536,7 +553,11 @@ class YtMusicParsers {
           title: title,
           artists: meta.artists.isNotEmpty
               ? meta.artists
-              : [ArtistRef(name: subtitle.isNotEmpty ? subtitle : 'YouTube Music')],
+              : [
+                  ArtistRef(
+                    name: subtitle.isNotEmpty ? subtitle : 'YouTube Music',
+                  ),
+                ],
           album: meta.album,
           durationSeconds: meta.durationSeconds,
           thumbnailUrl: thumb,
@@ -547,13 +568,11 @@ class YtMusicParsers {
     final browseEndpoint =
         getPath(nav, ['browseEndpoint']) as Map<String, dynamic>?;
     final browseId = browseEndpoint?['browseId'] as String?;
-    final pageType =
-        getPath(browseEndpoint, [
-              'browseEndpointContextSupportedConfigs',
-              'browseEndpointContextMusicConfig',
-              'pageType',
-            ])
-            as String?;
+    final pageType = getPath(browseEndpoint, [
+      'browseEndpointContextSupportedConfigs',
+      'browseEndpointContextMusicConfig',
+      'pageType',
+    ]) as String?;
 
     if (browseId == null || browseId.isEmpty) return null;
 
@@ -596,83 +615,19 @@ class YtMusicParsers {
     );
   }
 
-  static CollectionDetail parseCollectionDetail(
-    String browseId,
+  static Iterable<Map<String, dynamic>> collectionShelves(
     Map<String, dynamic> json,
-  ) {
-    final isAlbum = browseId.startsWith('MPRE');
-    String title = isAlbum ? 'Album' : 'Playlist';
-    String? subtitle;
-    String? description;
-    String? thumbnailUrl;
-    final headerArtists = <ArtistRef>[];
-
-    // Two-column layout (standard WEB_REMIX since 2024+)
-    final twoCol =
-        getPath(json, ['contents', 'twoColumnBrowseResultsRenderer'])
-            as Map<String, dynamic>?;
-    if (twoCol != null) {
-      final headerSection = asMapList(
-        getPath(twoCol, ['tabs', 0, 'tabRenderer', 'content', 'sectionListRenderer', 'contents']),
-      );
-      for (final item in headerSection) {
-        final respHeader =
-            item['musicResponsiveHeaderRenderer'] as Map<String, dynamic>?;
-        final editableHeader =
-            getPath(item, [
-                  'musicEditablePlaylistDetailHeaderRenderer',
-                  'header',
-                  'musicResponsiveHeaderRenderer',
-                ])
-                as Map<String, dynamic>?;
-        final h = respHeader ?? editableHeader;
-        if (h != null) {
-          final parsedTitle = runsText(h['title']);
-          if (parsedTitle.isNotEmpty) title = parsedTitle;
-          subtitle = runsText(h['subtitle']);
-          final secondSub = runsText(h['secondSubtitle']);
-          if (secondSub.isNotEmpty) {
-            subtitle = subtitle.isEmpty ? secondSub : '$subtitle • $secondSub';
-          }
-          final descText = runsText(
-            getPath(h, ['description', 'musicDescriptionShelfRenderer', 'description']),
-          );
-          if (descText.isNotEmpty) description = descText;
-          thumbnailUrl = bestThumbnailUrl(h['thumbnail']);
-
-          final straplineRuns = asMapList(getPath(h, ['straplineTextOne', 'runs']));
-          for (final run in straplineRuns) {
-            final name = (run['text'] as String?)?.trim() ?? '';
-            if (name.isEmpty || name == '•' || name == ',' || name == '&') {
-              continue;
-            }
-            final artistId =
-                getPath(run, ['navigationEndpoint', 'browseEndpoint', 'browseId'])
-                    as String?;
-            headerArtists.add(ArtistRef(id: artistId, name: name));
-          }
-        }
-      }
-    }
-
-    // Fallback single-column header
-    final detailHeader =
-        getPath(json, ['header', 'musicDetailHeaderRenderer'])
-            as Map<String, dynamic>?;
-    if (detailHeader != null) {
-      final parsedTitle = runsText(detailHeader['title']);
-      if (parsedTitle.isNotEmpty) title = parsedTitle;
-      subtitle ??= runsText(detailHeader['subtitle']);
-      description ??= runsText(detailHeader['description']);
-      thumbnailUrl ??= bestThumbnailUrl(detailHeader['thumbnail']);
-    }
-
-    final fallbackAlbum = isAlbum ? AlbumRef(id: browseId, name: title) : null;
-    final tracks = <Track>[];
-    final seenIds = <String>{};
-
+  ) sync* {
+    final twoCol = getPath(json, [
+      'contents',
+      'twoColumnBrowseResultsRenderer',
+    ]);
     final secondaryContents = asMapList(
-      getPath(twoCol, ['secondaryContents', 'sectionListRenderer', 'contents']) ??
+      getPath(twoCol, [
+            'secondaryContents',
+            'sectionListRenderer',
+            'contents',
+          ]) ??
           getPath(json, [
             'contents',
             'singleColumnBrowseResultsRenderer',
@@ -690,6 +645,140 @@ class YtMusicParsers {
           section['musicShelfRenderer'] as Map<String, dynamic>? ??
           section['musicPlaylistShelfRenderer'] as Map<String, dynamic>?;
       if (shelf == null) continue;
+      yield shelf;
+    }
+  }
+
+  static String? continuation(Map<String, dynamic> shelf) {
+    final items = asMapList(shelf['contents']);
+    final value =
+        getPath(shelf, [
+          'continuations',
+          0,
+          'nextContinuationData',
+          'continuation',
+        ]) ??
+        getPath(items.lastOrNull, [
+          'continuationItemRenderer',
+          'continuationEndpoint',
+          'continuationCommand',
+          'token',
+        ]);
+    return value is String && value.isNotEmpty ? value : null;
+  }
+
+  static Map<String, dynamic>? continuationShelf(Map<String, dynamic> json) {
+    for (final key in [
+      'musicPlaylistShelfContinuation',
+      'musicShelfContinuation',
+    ]) {
+      final shelf = getPath(json, ['continuationContents', key]);
+      if (shelf is Map<String, dynamic>) return shelf;
+    }
+    for (final action in asMapList(json['onResponseReceivedActions'])) {
+      final items = getPath(action, [
+        'appendContinuationItemsAction',
+        'continuationItems',
+      ]);
+      if (items is List) return {'contents': items};
+    }
+    return null;
+  }
+
+  static CollectionDetail parseCollectionDetail(
+    String browseId,
+    Map<String, dynamic> json,
+  ) {
+    final isAlbum = browseId.startsWith('MPRE');
+    String title = isAlbum ? 'Album' : 'Playlist';
+    String? subtitle;
+    String? description;
+    String? thumbnailUrl;
+    final headerArtists = <ArtistRef>[];
+
+    // Two-column layout (standard WEB_REMIX since 2024+)
+    final twoCol = getPath(json, [
+      'contents',
+      'twoColumnBrowseResultsRenderer',
+    ]) as Map<String, dynamic>?;
+    if (twoCol != null) {
+      final headerSection = asMapList(
+        getPath(twoCol, [
+          'tabs',
+          0,
+          'tabRenderer',
+          'content',
+          'sectionListRenderer',
+          'contents',
+        ]),
+      );
+      for (final item in headerSection) {
+        final respHeader =
+            item['musicResponsiveHeaderRenderer'] as Map<String, dynamic>?;
+        final editableHeader = getPath(item, [
+          'musicEditablePlaylistDetailHeaderRenderer',
+          'header',
+          'musicResponsiveHeaderRenderer',
+        ]) as Map<String, dynamic>?;
+        final h = respHeader ?? editableHeader;
+        if (h != null) {
+          final parsedTitle = runsText(h['title']);
+          if (parsedTitle.isNotEmpty) title = parsedTitle;
+          final primarySub = runsText(h['subtitle']);
+          final secondSub = runsText(h['secondSubtitle']);
+          final combinedSub = secondSub.isNotEmpty
+              ? (primarySub.isEmpty ? secondSub : '$primarySub • $secondSub')
+              : primarySub;
+          if (combinedSub.isNotEmpty) subtitle = combinedSub;
+          final descText = runsText(
+            getPath(h, [
+              'description',
+              'musicDescriptionShelfRenderer',
+              'description',
+            ]),
+          );
+          if (descText.isNotEmpty) description = descText;
+          thumbnailUrl = bestThumbnailUrl(h['thumbnail']);
+
+          final straplineRuns = asMapList(
+            getPath(h, ['straplineTextOne', 'runs']),
+          );
+          for (final run in straplineRuns) {
+            final name = (run['text'] as String?)?.trim() ?? '';
+            if (name.isEmpty || name == '•' || name == ',' || name == '&') {
+              continue;
+            }
+            final artistId = getPath(run, [
+              'navigationEndpoint',
+              'browseEndpoint',
+              'browseId',
+            ]) as String?;
+            headerArtists.add(ArtistRef(id: artistId, name: name));
+          }
+        }
+      }
+    }
+
+    // Fallback single-column header
+    final detailHeader = getPath(json, [
+      'header',
+      'musicDetailHeaderRenderer',
+    ]) as Map<String, dynamic>?;
+    if (detailHeader != null) {
+      final parsedTitle = runsText(detailHeader['title']);
+      if (parsedTitle.isNotEmpty) title = parsedTitle;
+      final detailSubtitle = runsText(detailHeader['subtitle']);
+      if (detailSubtitle.isNotEmpty) subtitle ??= detailSubtitle;
+      final detailDescription = runsText(detailHeader['description']);
+      if (detailDescription.isNotEmpty) description ??= detailDescription;
+      thumbnailUrl ??= bestThumbnailUrl(detailHeader['thumbnail']);
+    }
+
+    final fallbackAlbum = isAlbum ? AlbumRef(id: browseId, name: title) : null;
+    final tracks = <Track>[];
+    final seenIds = <String>{};
+
+    for (final shelf in collectionShelves(json)) {
       for (final rawItem in asMapList(shelf['contents'])) {
         final entry = parseMediaEntry(
           rawItem,
@@ -735,7 +824,10 @@ class YtMusicParsers {
         'subscriberCountText',
       ]),
     );
-    final thumbnailUrl = bestThumbnailUrl(header?['thumbnail'], targetSize: 720);
+    final thumbnailUrl = bestThumbnailUrl(
+      header?['thumbnail'],
+      targetSize: 720,
+    );
 
     final topSongs = <Track>[];
     final albums = <AlbumSummary>[];
@@ -828,11 +920,10 @@ class YtMusicParsers {
       final renderer =
           item['playlistPanelVideoRenderer'] as Map<String, dynamic>? ??
           getPath(item, [
-                'playlistPanelVideoWrapperRenderer',
-                'primaryRenderer',
-                'playlistPanelVideoRenderer',
-              ])
-              as Map<String, dynamic>?;
+            'playlistPanelVideoWrapperRenderer',
+            'primaryRenderer',
+            'playlistPanelVideoRenderer',
+          ]) as Map<String, dynamic>?;
       if (renderer == null) continue;
 
       final videoId = renderer['videoId'] as String?;
@@ -849,13 +940,16 @@ class YtMusicParsers {
       final duration = parseDurationSeconds(runsText(renderer['lengthText']));
       final thumb = bestThumbnailUrl(renderer['thumbnail']);
 
+      final shortByline = runsText(renderer['shortBylineText']);
       tracks.add(
         Track(
           id: videoId,
           title: title,
           artists: meta.artists.isNotEmpty
               ? meta.artists
-              : [ArtistRef(name: runsText(renderer['shortBylineText']))],
+              : shortByline.isNotEmpty
+              ? [ArtistRef(name: shortByline)]
+              : const <ArtistRef>[],
           album: meta.album,
           durationSeconds: duration ?? meta.durationSeconds,
           thumbnailUrl: thumb,
@@ -902,7 +996,9 @@ class YtMusicParsers {
         continue;
       }
 
-      if (RegExp(r'^\d{4}$').hasMatch(text)) continue;
+      if (run['navigationEndpoint'] == null && _yearPattern.hasMatch(text)) {
+        continue;
+      }
       if (text.toLowerCase().contains('vues') ||
           text.toLowerCase().contains('views') ||
           text.toLowerCase().contains('lectures') ||
@@ -910,17 +1006,16 @@ class YtMusicParsers {
         continue;
       }
 
-      final browseEndpoint =
-          getPath(run, ['navigationEndpoint', 'browseEndpoint'])
-              as Map<String, dynamic>?;
+      final browseEndpoint = getPath(run, [
+        'navigationEndpoint',
+        'browseEndpoint',
+      ]) as Map<String, dynamic>?;
       final browseId = browseEndpoint?['browseId'] as String?;
-      final pageType =
-          getPath(browseEndpoint, [
-                'browseEndpointContextSupportedConfigs',
-                'browseEndpointContextMusicConfig',
-                'pageType',
-              ])
-              as String?;
+      final pageType = getPath(browseEndpoint, [
+        'browseEndpointContextSupportedConfigs',
+        'browseEndpointContextMusicConfig',
+        'pageType',
+      ]) as String?;
 
       if (pageType == 'MUSIC_PAGE_TYPE_ARTIST' ||
           pageType == 'MUSIC_PAGE_TYPE_USER_CHANNEL' ||

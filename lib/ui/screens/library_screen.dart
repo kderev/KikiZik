@@ -108,49 +108,53 @@ class _LibraryScreenState extends State<LibraryScreen> {
       );
     }
 
-    return ListView(
+    return ListView.builder(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 40),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 0, 10, 16),
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              FilledButton.icon(
-                icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                label: const Text('Lire les favoris'),
-                onPressed: () => widget.player.playTrackList(liked),
-              ),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.shuffle_rounded, size: 18),
-                label: const Text('Aléatoire'),
-                onPressed: () =>
-                    widget.player.playTrackList(liked, shuffle: true),
-              ),
-              const SizedBox(width: 4),
-              Eyebrow('${liked.length} titres sauvegardés', color: k.textSoft),
-            ],
-          ),
-        ),
-        ...liked.asMap().entries.map((entry) {
-          final track = entry.value;
-          return TrackTile(
-            track: track,
-            indexNumber: entry.key + 1,
-            library: widget.library,
-            isCurrent: widget.player.currentTrack?.id == track.id,
-            isPlaying: widget.player.isPlaying,
-            onTap: () =>
-                widget.player.playTrackList(liked, startIndex: entry.key),
-            onPlayNext: () => widget.player.playNext(track),
-            onAddToQueue: () => widget.player.addToQueue(track),
-            onOpenArtist: widget.onOpenArtist,
-            onOpenAlbum: widget.onOpenCollection,
+      itemCount: liked.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 16),
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilledButton.icon(
+                  icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                  label: const Text('Lire les favoris'),
+                  onPressed: () => widget.player.playTrackList(liked),
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.shuffle_rounded, size: 18),
+                  label: const Text('Aléatoire'),
+                  onPressed: () =>
+                      widget.player.playTrackList(liked, shuffle: true),
+                ),
+                const SizedBox(width: 4),
+                Eyebrow(
+                  '${liked.length} titres sauvegardés',
+                  color: k.textSoft,
+                ),
+              ],
+            ),
           );
-        }),
-      ],
+        }
+        final track = liked[index - 1];
+        return TrackTile(
+          track: track,
+          indexNumber: index,
+          library: widget.library,
+          isCurrent: widget.player.currentTrack?.id == track.id,
+          isPlaying: widget.player.isPlaying,
+          onTap: () =>
+              widget.player.playTrackList(liked, startIndex: index - 1),
+          onPlayNext: () => widget.player.playNext(track),
+          onAddToQueue: () => widget.player.addToQueue(track),
+          onOpenArtist: widget.onOpenArtist,
+          onOpenAlbum: widget.onOpenCollection,
+        );
+      },
     );
   }
 

@@ -21,12 +21,9 @@ Future<void> main() async {
       rethrow;
     }
     final instructions = switch (platform) {
-      TargetPlatform.linux =>
-        'Installe la bibliothèque audio libmpv de ta distribution, puis relance KikiZik.',
-      TargetPlatform.macOS =>
-        'Vérifie que l’application KikiZik a bien été copiée dans Applications (avec ses frameworks embarqués), puis relance-la.',
-      _ =>
-        'Vérifie que le dossier de KikiZik contient les bibliothèques livrées avec l’application, puis relance-la.',
+      TargetPlatform.linux => 'Installe la bibliothèque audio libmpv de ta distribution, puis relance KikiZik.',
+      TargetPlatform.macOS => 'Vérifie que l’application KikiZik a bien été copiée dans Applications (avec ses frameworks embarqués), puis relance-la.',
+      _ => 'Vérifie que le dossier de KikiZik contient les bibliothèques livrées avec l’application, puis relance-la.',
     };
     runApp(
       MaterialApp(
@@ -92,6 +89,9 @@ class KikiZikApp extends StatefulWidget {
 }
 
 class _KikiZikAppState extends State<KikiZikApp> {
+  final _light = KikiZikTheme.light();
+  final _dark = KikiZikTheme.dark();
+
   @override
   void dispose() {
     widget.player.dispose();
@@ -103,14 +103,14 @@ class _KikiZikAppState extends State<KikiZikApp> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.library,
+      listenable: widget.library.darkModeNotifier,
       builder: (context, _) {
         return MaterialApp(
           title: 'KikiZik',
           debugShowCheckedModeBanner: false,
           themeMode: widget.library.darkMode ? ThemeMode.dark : ThemeMode.light,
-          theme: KikiZikTheme.light(),
-          darkTheme: KikiZikTheme.dark(),
+          theme: _light,
+          darkTheme: _dark,
           home: KikiZikShell(
             ytMusic: widget.ytMusic,
             player: widget.player,

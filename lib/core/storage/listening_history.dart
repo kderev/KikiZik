@@ -35,6 +35,10 @@ String listeningDay(DateTime date) =>
     '${date.day.toString().padLeft(2, '0')}';
 
 class ListeningHistory extends ChangeNotifier {
+  static const minimumListen = Duration(seconds: 5);
+  int _generation = 0;
+  int get generation => _generation;
+
   static const _prefix = 'kikizik_listening_day_v1_';
   final _days = <String, Map<DateTime, ListeningEntry>>{};
   SharedPreferences? _preferences;
@@ -48,6 +52,7 @@ class ListeningHistory extends ChangeNotifier {
 
   void load(SharedPreferences preferences) {
     _preferences = preferences;
+    _days.clear();
     for (final key in preferences.getKeys().where(
       (key) => key.startsWith(_prefix),
     )) {
@@ -58,7 +63,9 @@ class ListeningHistory extends ChangeNotifier {
         for (final row in rows) {
           try {
             final entry = ListeningEntry.fromJson(row as Map<String, dynamic>);
-            if (entry.listened > Duration.zero) day[entry.startedAt] = entry;
+            if (entry.listened > Duration.zero) {
+              day[entry.startedAt.toUtc()] = entry;
+            }
           } catch (_) {
             // Recover the intact entries from a partially invalid day.
           }
@@ -72,13 +79,47 @@ class ListeningHistory extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<bool> clear() async {
+    var success = true;
+    _generation++;
+    _days.clear();
+    _snapshot = null;
+    final prefs = _preferences;
+    if (prefs != null) {
+      _writes = _writes.then((_) async {
+        for (final key in prefs.getKeys().where(
+          (key) => key.startsWith(_prefix),
+        )) {
+          try {
+            if (!await prefs.remove(key)) {
+              success = false;
+              debugPrint('Échec de suppression de $key');
+            }
+          } catch (error) {
+            success = false;
+            debugPrint('Échec de suppression de $key : $error');
+          }
+        }
+      });
+    }
+    notifyListeners();
+    await _writes;
+    return success;
+  }
+
   Future<void> save(ListeningEntry entry) {
-    final date = listeningDay(entry.startedAt.toLocal());
+    if (entry.listened < minimumListen) return _writes;
+    final startedAt = entry.startedAt.toUtc();
+    final date = listeningDay(startedAt.toLocal());
     final day = _days.putIfAbsent(date, () => {});
-    if ((day[entry.startedAt]?.listened ?? Duration.zero) >= entry.listened) {
+    if ((day[startedAt]?.listened ?? Duration.zero) >= entry.listened) {
       return _writes;
     }
-    day[entry.startedAt] = entry;
+    day[startedAt] = ListeningEntry(
+      track: entry.track,
+      startedAt: startedAt,
+      listened: entry.listened,
+    );
     _snapshot = null;
     notifyListeners();
 

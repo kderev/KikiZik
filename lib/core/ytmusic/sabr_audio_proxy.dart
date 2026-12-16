@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
+
 import 'package:http/http.dart' as http;
+
 import 'innertube_client.dart';
 
 class SabrStreamDescriptor {
@@ -33,24 +36,65 @@ class SabrAudioProxy {
   SabrAudioProxy({http.Client? httpClient})
     : _http = httpClient ?? http.Client();
 
+  static const _maxDescriptors = 100;
+
   final http.Client _http;
+  final _sockets = <Socket>{};
   HttpServer? _server;
   Future<HttpServer>? _serverFuture;
   final Map<String, SabrStreamDescriptor> _descriptors = {};
-  int _counter = 0;
+  final _random = Random.secure();
+  static const _maxRedirects = 5;
+  static const _maxTurns = 100000;
+
+  static Uri? validatedUrl(String value) {
+    final uri = Uri.tryParse(value);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.userInfo.isNotEmpty ||
+        uri.port != 443 ||
+        uri.hasFragment) {
+      return null;
+    }
+    final host = uri.host;
+    return [
+          'googlevideo.com',
+          'youtube.com',
+        ].any((domain) => host == domain || host.endsWith('.$domain'))
+        ? uri
+        : null;
+  }
+
+  bool _disposed = false;
+
+  bool hasStream(String url) {
+    final uri = Uri.tryParse(url);
+    return uri != null &&
+        uri.scheme == 'http' &&
+        uri.host == '127.0.0.1' &&
+        uri.port == _server?.port &&
+        _descriptors.containsKey(uri.path);
+  }
 
   Future<String> registerStream(SabrStreamDescriptor descriptor) async {
+    if (validatedUrl(descriptor.serverAbrStreamingUrl) == null) {
+      throw const FormatException('Invalid SABR endpoint');
+    }
     final server = await _ensureServer();
-    final id = 'sabr_${++_counter}_${DateTime.now().millisecondsSinceEpoch}';
-    _descriptors[id] = descriptor;
-    if (_descriptors.length > 12) {
+    final id = base64Url.encode(List.generate(24, (_) => _random.nextInt(256)));
+    final ext = descriptor.mimeType.contains('webm') ? 'webm' : 'm4a';
+    final path = '/$id.$ext';
+    _descriptors[path] = descriptor;
+    while (_descriptors.length > _maxDescriptors) {
       _descriptors.remove(_descriptors.keys.first);
     }
-    final ext = descriptor.mimeType.contains('webm') ? 'webm' : 'm4a';
-    return 'http://127.0.0.1:${server.port}/$id.$ext';
+    return 'http://127.0.0.1:${server.port}$path';
   }
 
   Future<HttpServer> _ensureServer() async {
+    if (_disposed) {
+      throw StateError('SabrAudioProxy has been disposed');
+    }
     if (_server != null) return _server!;
     final pending = _serverFuture;
     if (pending != null) return pending;
@@ -58,6 +102,10 @@ class SabrAudioProxy {
     final future = HttpServer.bind(InternetAddress.loopbackIPv4, 0).then((
       server,
     ) {
+      if (_disposed) {
+        unawaited(server.close(force: true));
+        throw StateError('SabrAudioProxy has been disposed');
+      }
       _server = server;
       server.listen(_handleRequest);
       return server;
@@ -74,11 +122,7 @@ class SabrAudioProxy {
   }
 
   Future<void> _handleRequest(HttpRequest request) async {
-    final seg = request.uri.pathSegments.isNotEmpty
-        ? request.uri.pathSegments.first
-        : '';
-    final id = seg.contains('.') ? seg.substring(0, seg.lastIndexOf('.')) : seg;
-    final desc = _descriptors[id];
+    final desc = _descriptors[request.uri.path];
     if (desc == null) {
       request.response
         ..statusCode = HttpStatus.notFound
@@ -88,7 +132,10 @@ class SabrAudioProxy {
     }
 
     final baseMime = desc.mimeType.split(';').first.trim();
+    // A sequential SABR stream cannot serve byte ranges. Ignore Range and
+    // return the full representation (200), including on initial mpv probes.
     request.response.statusCode = HttpStatus.ok;
+    request.response.headers.set(HttpHeaders.acceptRangesHeader, 'none');
     request.response.headers.set(HttpHeaders.contentTypeHeader, baseMime);
     if (desc.contentLength != null && desc.contentLength! > 0) {
       request.response.headers.set(
@@ -102,22 +149,37 @@ class SabrAudioProxy {
       return;
     }
 
+    // HttpServer pauses incoming reads until the response ends. Detach this
+    // single-response connection to observe EOF even during a slow upstream POST.
+    request.response.persistentConnection = false;
+    request.response.headers.chunkedTransferEncoding = false;
+    Socket? socket;
     try {
-      await _pumpSabrStream(desc, request.response);
+      socket = await request.response.detachSocket();
+      if (_disposed) return;
+      _sockets.add(socket);
+      await _pumpSabrStream(desc, socket);
+      await socket.close();
     } catch (_) {
       // Client disconnected or aborted stream.
     } finally {
-      try {
-        await request.response.close();
-      } catch (_) {}
+      _sockets.remove(socket);
+      socket?.destroy();
     }
   }
 
-  Future<void> _pumpSabrStream(
-    SabrStreamDescriptor desc,
-    HttpResponse sink,
-  ) async {
-    var sabrUrl = desc.serverAbrStreamingUrl;
+  Future<void> _pumpSabrStream(SabrStreamDescriptor desc, Socket sink) async {
+    var sabrUrl = validatedUrl(desc.serverAbrStreamingUrl)!;
+    var redirects = 0;
+    var abort = Completer<void>();
+    void cancel() {
+      if (!abort.isCompleted) abort.complete();
+    }
+
+    unawaited(
+      sink.drain<void>().then((_) => cancel(), onError: (_) => cancel()),
+    );
+    unawaited(sink.done.then<void>((_) => cancel(), onError: (_) => cancel()));
     final fmtPb = _PbWriter()
       ..writeIntField(1, desc.itag)
       ..writeIntField(2, desc.lastModified);
@@ -143,7 +205,16 @@ class SabrAudioProxy {
     var totalSegments = 0;
     var emptyTurns = 0;
 
-    for (var turn = 0; turn < 120; turn++) {
+    for (
+      var turn = 0;
+      turn < _maxTurns && !abort.isCompleted && !_disposed;
+      turn++
+    ) {
+      if (totalSegments > 0 && turn >= totalSegments * 2 + _maxRedirects + 4) {
+        break;
+      }
+      final previousEnd = endSegIdx;
+      final previousInit = haveInit;
       final abrState = _PbWriter()
         ..writeIntField(23, 20000000)
         ..writeIntField(28, bufferedDurMs)
@@ -174,27 +245,36 @@ class SabrAudioProxy {
         reqPb.writeBytesField(3, br.toBytes());
       }
 
-      final resp = await _http
-          .post(
-            Uri.parse(sabrUrl),
-            headers: {
+      // Release the previous HTTP client's cancellation callback each turn.
+      abort = Completer<void>();
+      final request =
+          http.AbortableRequest('POST', sabrUrl, abortTrigger: abort.future)
+            ..followRedirects = false
+            ..headers.addAll({
               'Content-Type': 'application/x-protobuf',
               'Accept': 'application/vnd.yt-ump',
               'User-Agent': desc.profile.userAgent,
+            })
+            ..bodyBytes = reqPb.toBytes();
+      final resp = await _http
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(
+            const Duration(seconds: 20),
+            onTimeout: () {
+              cancel();
+              throw TimeoutException('SABR');
             },
-            body: reqPb.toBytes(),
-          )
-          .timeout(const Duration(seconds: 20));
-      if (resp.statusCode != 200) break;
+          );
+      if (abort.isCompleted || resp.statusCode != 200) break;
 
       final bytes = resp.bodyBytes;
       var pos = 0;
       final hdrs = <int, Map<int, List<dynamic>>>{};
       final segBufs = <int, BytesBuilder>{};
-      var turnBytes = 0;
       var hadRedirect = false;
 
-      while (pos < bytes.length) {
+      while (!abort.isCompleted && pos < bytes.length) {
         final t = _readUmpVarint(bytes, pos);
         if (t == null) break;
         pos = t.$2;
@@ -214,12 +294,16 @@ class SabrAudioProxy {
           hdrs[hid] = f;
           segBufs[hid] = BytesBuilder(copy: false);
         } else if (t.$1 == 21 && payload.isNotEmpty) {
-          final chunk = payload.sublist(1);
-          segBufs[payload[0]]?.add(chunk);
-          turnBytes += chunk.length;
+          final hid = _readUmpVarint(payload, 0);
+          if (hid != null && hid.$2 <= payload.length) {
+            final chunk = payload.sublist(hid.$2);
+            segBufs[hid.$1]?.add(chunk);
+          }
         } else if (t.$1 == 22 && payload.isNotEmpty) {
-          final h = hdrs[payload[0]];
-          final segData = segBufs.remove(payload[0])?.toBytes();
+          final hid = _readUmpVarint(payload, 0);
+          if (hid == null) continue;
+          final h = hdrs[hid.$1];
+          final segData = segBufs.remove(hid.$1)?.toBytes();
           if (h != null && segData != null) {
             final isInit = ((h[8]?.first as int?) ?? 0) == 1;
             final seq = (h[9]?.first as int?) ?? 0;
@@ -239,7 +323,8 @@ class SabrAudioProxy {
                 final rawScale = (tr[3]?.first as int?) ?? 1000;
                 if (rawScale > 0) timescale = rawScale;
                 bufferedTicks =
-                    ((tr[1]?.first as int?) ?? 0) + ((tr[2]?.first as int?) ?? 0);
+                    ((tr[1]?.first as int?) ?? 0) +
+                    ((tr[2]?.first as int?) ?? 0);
                 bufferedDurMs = (bufferedTicks * 1000) ~/ timescale;
               }
             }
@@ -249,16 +334,23 @@ class SabrAudioProxy {
           cookie = (f[7]?.first as Uint8List?) ?? cookie;
         } else if (t.$1 == 43) {
           final f = _decodePb(payload);
-          final u = f[1]?.first as Uint8List?;
-          if (u != null) {
-            sabrUrl = utf8.decode(u);
+          final u = f[1]?.first;
+          if (u is! Uint8List || ++redirects > _maxRedirects) return;
+          try {
+            final target = validatedUrl(utf8.decode(u));
+            if (target == null) return;
+            sabrUrl = target;
             hadRedirect = true;
+          } on FormatException {
+            return;
           }
         }
       }
 
       if (totalSegments > 0 && endSegIdx >= totalSegments) break;
-      if (turnBytes == 0 && !hadRedirect) {
+      if (endSegIdx == previousEnd &&
+          haveInit == previousInit &&
+          !hadRedirect) {
         emptyTurns++;
         if (emptyTurns >= 2) break;
       } else {
@@ -268,7 +360,13 @@ class SabrAudioProxy {
   }
 
   Future<void> dispose() async {
+    _disposed = true;
     _serverFuture = null;
+    _descriptors.clear();
+    for (final socket in _sockets) {
+      socket.destroy();
+    }
+    _sockets.clear();
     await _server?.close(force: true);
     _server = null;
     _http.close();
@@ -287,7 +385,8 @@ class _PbWriter {
     _b.addByte(v & 0x7F);
   }
 
-  void writeTag(int field, int wireType) => writeVarint((field << 3) | wireType);
+  void writeTag(int field, int wireType) =>
+      writeVarint((field << 3) | wireType);
 
   void writeIntField(int field, int value) {
     writeTag(field, 0);
@@ -365,10 +464,7 @@ Map<int, List<dynamic>> _decodePb(Uint8List data) {
     return p + 4 > d.length
         ? null
         : (
-            (b & 0x0F) |
-                (d[p + 1] << 4) |
-                (d[p + 2] << 12) |
-                (d[p + 3] << 20),
+            (b & 0x0F) | (d[p + 1] << 4) | (d[p + 2] << 12) | (d[p + 3] << 20),
             p + 4,
           );
   }

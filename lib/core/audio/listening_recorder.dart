@@ -5,7 +5,10 @@ import '../storage/listening_history.dart';
 
 /// Measures media progress while the player is producing audio.
 class ListeningRecorder {
-  ListeningRecorder(this.history);
+  ListeningRecorder(this.history, {this.onQualified});
+
+  final void Function(Track)? onQualified;
+  int _generation = 0;
 
   final ListeningHistory history;
   final _clock = Stopwatch()..start();
@@ -18,11 +21,17 @@ class ListeningRecorder {
 
   void start(Track track) {
     finish();
+    _generation = history.generation;
     _track = track;
   }
 
   void sample(Duration position, {required bool playing}) {
     if (_track == null) return;
+    if (_generation != history.generation) {
+      _generation = history.generation;
+      _resetEntry();
+      _lastPosition = null;
+    }
     if (!playing) {
       interrupt();
       return;
@@ -46,8 +55,9 @@ class ListeningRecorder {
     }
     _startedAt ??= now;
     _listened += advance;
-    if (_saved == Duration.zero ||
-        _listened - _saved >= const Duration(seconds: 5)) {
+    if ((_saved == Duration.zero &&
+            _listened >= ListeningHistory.minimumListen) ||
+        _listened - _saved >= const Duration(seconds: 25)) {
       _save();
     }
   }
@@ -73,6 +83,11 @@ class ListeningRecorder {
     final track = _track;
     final startedAt = _startedAt;
     if (track == null || startedAt == null || _listened <= _saved) return;
+    if (_generation != history.generation ||
+        _listened < ListeningHistory.minimumListen) {
+      return;
+    }
+    if (_saved == Duration.zero) onQualified?.call(track);
     _saved = _listened;
     unawaited(
       history.save(
